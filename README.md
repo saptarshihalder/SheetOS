@@ -6,7 +6,7 @@ No Apps Script executes the machine. Cells are the machine.
 
 [Get the current workbook](https://github.com/saptarshihalder/sheetOS-1/blob/main/SheetOS.xlsx).
 
-[Boot the native Google Sheet](https://docs.google.com/spreadsheets/d/184JWz8AjGgu6X6uv5mov-WMurFrvhwUcK1ADBnkApcA/edit).
+[Run SheetOS online](https://docs.google.com/spreadsheets/d/184JWz8AjGgu6X6uv5mov-WMurFrvhwUcK1ADBnkApcA/copy). Google makes an editable copy in your Drive; the public master stays read-only.
 
 The workbook has a Sheets32 instruction trace, user/kernel mode, timer interrupts, context switches, packed PCBs, an ELF-ish loader, syscall ABI, virtual disk, filesystem view, pipes, a terminal and task stats calculated from scheduler ticks.
 
