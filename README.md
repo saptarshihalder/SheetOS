@@ -4,6 +4,8 @@ A preemptive Unix-ish operating system that runs inside Google Sheets.
 
 No Apps Script executes the machine. Cells are the machine.
 
+[Get the current workbook](https://github.com/saptarshihalder/sheetOS-1/blob/main/SheetOS.xlsx).
+
 The workbook has a Sheets32 instruction trace, user/kernel mode, timer interrupts, context switches, packed PCBs, an ELF-ish loader, syscall ABI, virtual disk, filesystem view, pipes, a terminal and task stats calculated from scheduler ticks.
 
 Open `SheetOS.xlsx` in Google Sheets, edit `TERMINAL!B5`, then inspect `CPU`, `TASKS`, `MEMORY`, `DISK`, `FS`, `KERNEL` and `ROM`.
