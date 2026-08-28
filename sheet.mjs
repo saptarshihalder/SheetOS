@@ -15,20 +15,23 @@ const cmds = [
   ["./forktest", "fork"], ["./mmaptest", "mmap"], ["./sleep", "sleep"],
   ["kill 9", "kill"], ["./priv", "priv"], ["demo", "demo"],
   ["cat users.txt | grep kevin | sort", "pipe"], ["ip addr", "ip"],
-  ["ping 10.0.0.2", "ping"], ["curl http://10.0.0.2/", "curl"]
+  ["ping 10.0.0.2", "ping"], ["curl http://10.0.0.2/", "curl"],
+  ["pkg install doom", "pkg"], ["pkg list", "pkgl"], ["pkg info doom", "pkgi"],
+  ["doom", "doom"], ["doom left", "doom"], ["doom right", "doom"], ["doom fire", "doom"]
 ]
 
 const sys = [
   ["EXIT",0],["WRITE",1],["READ",2],["OPEN",3],["CLOSE",4],["FORK",5],
   ["EXEC",6],["WAIT",7],["MMAP",8],["BRK",9],["GETPID",10],["PIPE",11],
   ["SLEEP",12],["KILL",13],["SIGNAL",14],["SOCKET",15],["SEND",16],
-  ["RECV",17],["DUP",18],["CHDIR",19]
+  ["RECV",17],["DUP",18],["CHDIR",19],["IOCTL",20],["STAT",21],
+  ["GETTIME",22],["REBOOT",23]
 ]
 
 const bl = [
   "dir|0755|/|/|magic=53484f53;blocks=256;inodes=64",
   "dir|0755|/bin|bin|", "dir|0755|/home|home|", "dir|0755|/home/user|user|",
-  "dir|0755|/dev|dev|", "dir|0555|/proc|proc|", "dir|0755|/etc|etc|",
+  "dir|0755|/dev|dev|", "dir|0555|/proc|proc|", "dir|0755|/etc|etc|", "dir|0755|/pkg|pkg|",
   "elf|0755|/bin/sh|sh|7f454c4601010100 sheets32 entry=0100",
   "elf|0755|/bin/hello|hello|7f454c4601010100 sheets32 entry=01c0",
   "elf|0755|/bin/getpid|getpid|7f454c4601010100 sheets32 entry=0200",
@@ -37,14 +40,19 @@ const bl = [
   "elf|0755|/bin/sleep|sleep|7f454c4601010100 sheets32 entry=02c0",
   "elf|0755|/bin/kill|kill|7f454c4601010100 sheets32 entry=0300",
   "elf|0755|/bin/priv|priv|7f454c4601010100 sheets32 entry=0340",
+  "elf|0755|/bin/pkg|pkg|7f454c4601010100 sheets32 entry=0380",
+  "elf|0755|/bin/doom|doom|7f454c4601010100 sheets32 entry=0400 fb0=32x18",
+  "pkg|0644|/pkg/doom.pkg|doom.pkg|shpk0300 sheets32 doom-cell cleanroom sha256=6e2d7b",
   "file|0644|/home/user/notes.txt|notes.txt|why did I build an operating system in google sheets",
   "file|0644|/home/user/users.txt|users.txt|alice\nkevin42\nbob\nkevin",
   "file|0644|/etc/passwd|passwd|root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh",
   "chr|0666|/dev/console|console|major=1;minor=0", "chr|0666|/dev/null|null|major=1;minor=1",
   "chr|0666|/dev/random|random|4a7c11e9", "chr|0666|/dev/tty|tty|major=1;minor=2",
+  "chr|0660|/dev/fb0|fb0|major=2;minor=0;32x18;6-color",
   "proc|0444|/proc/cpuinfo|cpuinfo|processor       : 0\nmodel name      : Google Sheets Virtual Processor\narchitecture    : sheets32\nclock           : 0.0008 MHz\nbogomips        : absolutely not",
   "proc|0444|/proc/meminfo|meminfo|virtual", "proc|0444|/proc/uptime|uptime|virtual",
-  "proc|0444|/proc/net|net|virtual"
+  "proc|0444|/proc/net|net|virtual",
+  "proc|0444|/proc/gpuinfo|gpuinfo|device          : SheetFB0\nresolution      : 32x18\ncolors          : 6\nbacking         : spreadsheet cells"
 ]
 
 const rr = []
@@ -155,6 +163,40 @@ flow("curl", nb, [
   ["USER","MOVI","R0",1,"write",""], ["USER","SYSCALL",0,0,"trap",""], ["KERNEL","SYS_WRITE",1,0,"write","curl"],
   ["KERNEL","SYS_EXIT",0,0,"exit",""]
 ]); nb += 32
+flow("pkg", nb, [
+  ["KERNEL","SYS_EXEC","/bin/pkg",0,"load elf",""], ["KERNEL","MAP","text",0,"map",""],
+  ["KERNEL","IRET",0,0,"user",""], ["USER","MOVI","R0",15,"socket",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_SOCKET","TCP",0,"repo socket",""], ["KERNEL","TCP_CONNECT",443,0,"repo.sheet",""],
+  ["KERNEL","IRET",0,0,"user",""], ["USER","MOVI","R0",16,"send",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_SEND",96,0,"GET /doom.pkg",""], ["KERNEL","NIC_TX",96,0,"package request",""],
+  ["KERNEL","TIMER",0,0,"wait irq",""], ["KERNEL","NIC_RX",4096,0,"package archive",""],
+  ["KERNEL","SYS_RECV",4096,0,"copy to kernel",""], ["KERNEL","VERIFY","sha256",0,"6e2d7b ok",""],
+  ["KERNEL","SYS_OPEN","/pkg/doom.pkg",0,"open archive",""], ["KERNEL","FS_WRITE","/bin/doom",4096,"commit inode",""],
+  ["KERNEL","CHMOD","/bin/doom",755,"make executable",""], ["KERNEL","SYS_CLOSE",0,0,"close",""],
+  ["KERNEL","IRET",0,0,"user",""], ["USER","MOVI","R0",1,"write",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_WRITE",1,0,"write","pkg"], ["KERNEL","SYS_EXIT",0,0,"exit",""]
+]); nb += 32
+for (const [n, out] of [["pkgl","pkgl"],["pkgi","pkgi"]]) {
+  flow(n, nb, [
+    ["KERNEL","SYS_EXEC","/bin/pkg",0,"load elf",""], ["KERNEL","IRET",0,0,"user",""],
+    ["USER","MOVI","R0",21,"stat",""], ["USER","SYSCALL",0,0,"trap",""],
+    ["KERNEL","SYS_STAT","/bin/doom",0,"inode ok",""], ["KERNEL","IRET",0,0,"user",""],
+    ["USER","MOVI","R0",1,"write",""], ["USER","SYSCALL",0,0,"trap",""],
+    ["KERNEL","SYS_WRITE",1,0,"write",out], ["KERNEL","SYS_EXIT",0,0,"exit",""]
+  ]); nb += 32
+}
+flow("doom", nb, [
+  ["KERNEL","SYS_EXEC","/bin/doom",0,"load elf",""], ["KERNEL","MAP","text",0,"map",""],
+  ["KERNEL","MAP","heap",0,"map",""], ["KERNEL","IRET",0,0,"user",""],
+  ["USER","MOVI","R0",8,"mmap",""], ["USER","MOVI","R1",2304,"frame bytes",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_MMAP",2304,3,"map framebuffer",""], ["KERNEL","MAP","fb0",0,"pte user rw",""],
+  ["KERNEL","IRET",0,0,"user",""], ["USER","MOVI","R0",20,"ioctl",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_IOCTL","/dev/fb0",3218,"set 32x18",""], ["KERNEL","IOWRITE",576,0,"blit cells",""],
+  ["KERNEL","FRAME_PRESENT",1,0,"vsync",""], ["KERNEL","TIMER",0,0,"preempt",""],
+  ["KERNEL","SCHEDULE",4,0,"restore doom",""], ["KERNEL","IRET",0,0,"user",""],
+  ["USER","MOVI","R0",1,"write",""], ["USER","SYSCALL",0,0,"trap",""],
+  ["KERNEL","SYS_WRITE",1,0,"write","doom"], ["KERNEL","SYS_EXIT",0,0,"exit",""]
+]); nb += 32
 for (const [i, x] of [
   [0, "SYS_EXEC", "KERNEL", "load elf"], [1, "MAP", "KERNEL", "map"],
   [2, "IRET", "KERNEL", "user"], [3, "HALT", "USER", "fault"],
@@ -216,6 +258,7 @@ function test() {
   const h = sim("./hello", 20), d = sim("demo"), v = sim("./priv", 20), p = sim("cat users.txt | grep kevin | sort", 30)
   const f = sim("./forktest", 30), m = sim("./mmaptest", 20), sl = sim("./sleep", 20), ki = sim("kill 9", 20)
   const pn = sim("ping 10.0.0.2", 20), cu = sim("curl http://10.0.0.2/", 20)
+  const pk = sim("pkg install doom", 40), dm = sim("doom fire", 40)
   const a = [
     h.some(x => x.op === "SYS_EXEC"), h.some(x => x.op === "MAP"),
     h.some(x => x.op === "SYSCALL"), h.some(x => x.op === "SYS_WRITE"),
@@ -233,7 +276,12 @@ function test() {
     ki.some(x => x.op === "SYS_KILL"), ki.some(x => x.op === "SIGNAL"),
     pn.some(x => x.op === "NIC_TX"), pn.some(x => x.op === "NIC_RX"),
     cu.some(x => x.op === "TCP_CONNECT"), cu.some(x => x.op === "SYS_SEND"),
-    sys.length === 20, bl.some(x => x.includes("/etc/passwd"))
+    sys.length === 24, bl.some(x => x.includes("/etc/passwd")),
+    pk.some(x => x.op === "SYS_SOCKET"), pk.some(x => x.op === "NIC_RX"),
+    pk.some(x => x.op === "VERIFY"), pk.some(x => x.op === "FS_WRITE"), pk.some(x => x.op === "CHMOD"),
+    dm.some(x => x.op === "SYS_MMAP"), dm.some(x => x.op === "SYS_IOCTL"),
+    dm.some(x => x.op === "IOWRITE"), dm.some(x => x.op === "FRAME_PRESENT"),
+    bl.some(x => x.includes("/dev/fb0")), bl.some(x => x.includes("/bin/doom"))
   ]
   if (a.some(x => !x)) throw new Error("bad " + a.map(Number).join(""))
   process.stdout.write("ok " + a.length + "\n")
@@ -255,13 +303,13 @@ function widths(s, a) {
 async function build(dst, boot = "./hello") {
   const { Workbook, SpreadsheetFile } = await import("@oai/artifact-tool")
   const w = Workbook.create()
-  const ns = ["TERMINAL", "TASKS", "CPU", "MEMORY", "DISK", "FS", "KERNEL", "ROM", "NET"]
+  const ns = ["TERMINAL", "TASKS", "CPU", "MEMORY", "DISK", "FS", "KERNEL", "ROM", "NET", "VIDEO"]
   const s = Object.fromEntries(ns.map(n => [n, w.worksheets.add(n)]))
   for (const x of Object.values(s)) x.showGridLines = false
   const cmdLast = cmds.length + 3, romLast = rr.length + 3, fsLast = bl.length + 3
 
-  head(s.TERMINAL, "A1:H1", "SheetOS v0.2")
-  s.TERMINAL.getRange("A3:H3").merge(); s.TERMINAL.getRange("A3").values = [["Sheets32 / 1024 KB / mmu+cow / preemptive / sfs1 / loopback / init ok"]]
+  head(s.TERMINAL, "A1:H1", "SheetOS v0.3")
+  s.TERMINAL.getRange("A3:H3").merge(); s.TERMINAL.getRange("A3").values = [["Sheets32 / 1024 KB / mmu+cow / preemptive / sfs1 / net0 / fb0 / init ok"]]
   s.TERMINAL.getRange("A5").values = [["$"]]; s.TERMINAL.getRange("B5:H5").merge(); s.TERMINAL.getRange("B5").values = [[boot]]
   s.TERMINAL.getRange("B7:H25").merge(); s.TERMINAL.getRange("B7").formulas = [["=TEXTJOIN(\"\",TRUE,'CPU'!$N$10:$N$265)"]]
   s.TERMINAL.getRange("A28:H28").merge(); s.TERMINAL.getRange("A28").formulas = [["=\"ticks=\"&COUNT('CPU'!$B$10:$B$265)&\"  pid=\"&IFERROR(LOOKUP(2,1/('CPU'!$B$10:$B$265<>\"\"),'CPU'!$B$10:$B$265),0)&\"  mode=\"&IFERROR(LOOKUP(2,1/('CPU'!$B$10:$B$265<>\"\"),'CPU'!$C$10:$C$265),\"KERNEL\")"]]
@@ -275,21 +323,21 @@ async function build(dst, boot = "./hello") {
   widths(s.TERMINAL, [4, 18, 18, 18, 18, 18, 18, 18])
 
   head(s.KERNEL, "A1:L1", "KERNEL DEBUGGER")
-  s.KERNEL.getRange("A3:B9").values = [["key", "value"], ["quantum", q], ["clock", 255], ["pages", 256], ["mode", "preemptive"], ["abi", "sheets32-20"], ["net", "10.0.0.1/24"]]
+  s.KERNEL.getRange("A3:B10").values = [["key", "value"], ["quantum", q], ["clock", 255], ["pages", 256], ["mode", "preemptive"], ["abi", "sheets32-24"], ["net", "10.0.0.1/24"], ["video", "/dev/fb0 32x18"]]
   s.KERNEL.getRange("D3:E3").values = [["command", "program"]]
   s.KERNEL.getRange("D4:E" + cmdLast).values = cmds
   s.KERNEL.getRange("H3:I3").values = [["key", "text"]]
   const outs = [
-    ["help", "SheetOS 0.2 command index\nsystem: uname -a | id | whoami | pwd | uptime | free | df | mount | dmesg | ps\nfiles: ls | ls /bin | ls /home/user | cat <path> | echo <text>\nprograms: ./hello | ./getpid | ./forktest | ./mmaptest | ./sleep | kill 9 | ./priv | demo\nipc/net: cat users.txt | grep kevin | sort | ip addr | ping 10.0.0.2 | curl http://10.0.0.2/\ninspect tabs: CPU TASKS MEMORY DISK FS KERNEL ROM NET\nmore: help commands | help syscalls | help isa | help fs\n"],
-    ["helpc", "COMMANDS\nhelp  uname -a  pwd  whoami  id  uptime  free  df  mount  dmesg  ps\nls  ls /bin  ls /home/user  cat <path>  echo <text>\n./hello  ./getpid  ./forktest  ./mmaptest  ./sleep  kill 9  ./priv  demo\ncat users.txt | grep kevin | sort  ip addr  ping 10.0.0.2  curl http://10.0.0.2/\n"],
-    ["helps", "SYSCALL ABI  R0=no R1..R3=args return=R0\n0 EXIT  1 WRITE  2 READ  3 OPEN  4 CLOSE  5 FORK  6 EXEC  7 WAIT\n8 MMAP  9 BRK  10 GETPID  11 PIPE  12 SLEEP  13 KILL  14 SIGNAL\n15 SOCKET  16 SEND  17 RECV  18 DUP  19 CHDIR\n"],
+    ["help", "SheetOS 0.3 command index\nsystem: uname -a | id | whoami | pwd | uptime | free | df | mount | dmesg | ps\nfiles: ls | ls /bin | ls /home/user | cat <path> | echo <text>\nprograms: ./hello | ./getpid | ./forktest | ./mmaptest | ./sleep | kill 9 | ./priv | demo\nipc/net: cat users.txt | grep kevin | sort | ip addr | ping 10.0.0.2 | curl http://10.0.0.2/\npackages: pkg install doom | pkg list | pkg info doom\ngames: doom | doom left | doom right | doom fire  (open VIDEO)\ninspect tabs: CPU TASKS MEMORY DISK FS KERNEL ROM NET VIDEO\nmore: help commands | help syscalls | help isa | help fs\n"],
+    ["helpc", "COMMANDS\nhelp  uname -a  pwd  whoami  id  uptime  free  df  mount  dmesg  ps\nls  ls /bin  ls /home/user  cat <path>  echo <text>\n./hello  ./getpid  ./forktest  ./mmaptest  ./sleep  kill 9  ./priv  demo\ncat users.txt | grep kevin | sort  ip addr  ping 10.0.0.2  curl http://10.0.0.2/\npkg install doom  pkg list  pkg info doom  doom  doom left  doom right  doom fire\n"],
+    ["helps", "SYSCALL ABI  R0=no R1..R3=args return=R0\n0 EXIT  1 WRITE  2 READ  3 OPEN  4 CLOSE  5 FORK  6 EXEC  7 WAIT\n8 MMAP  9 BRK  10 GETPID  11 PIPE  12 SLEEP  13 KILL  14 SIGNAL\n15 SOCKET  16 SEND  17 RECV  18 DUP  19 CHDIR  20 IOCTL  21 STAT\n22 GETTIME  23 REBOOT\n"],
     ["helpi", "SHEETS32 ISA\nmath: MOV MOVI ADD SUB MUL DIV MOD AND OR XOR SHL SHR CMP\nflow: JMP JZ JNZ CALL RET\nmemory: LOAD STORE PUSH POP MAP UNMAP\ncontrol: SYSCALL IRET HALT IOREAD IOWRITE\nprivileged: IRET MAP UNMAP HALT IOREAD IOWRITE\n"],
-    ["helpf", "SFS1\n/  /bin  /home/user  /etc  /dev  /proc\ndevices: /dev/console /dev/null /dev/random /dev/tty\nproc: /proc/cpuinfo /proc/meminfo /proc/uptime /proc/net\npaths are resolved by SYS_OPEN and data is read from packed disk blocks\n"],
-    ["hello", "hello from inside a spreadsheet\n"], ["uname", "SheetOS sheets32 0.2-preempt smp=1\n"],
+    ["helpf", "SFS1\n/  /bin  /home/user  /etc  /dev  /proc  /pkg\ndevices: /dev/console /dev/null /dev/random /dev/tty /dev/fb0\nproc: /proc/cpuinfo /proc/meminfo /proc/uptime /proc/net /proc/gpuinfo\npaths are resolved by SYS_OPEN and data is read from packed disk blocks\n"],
+    ["hello", "hello from inside a spreadsheet\n"], ["uname", "SheetOS sheets32 0.3-preempt smp=1 fb0=32x18\n"],
     ["pwd", "/home/user\n"], ["who", "root\n"], ["id", "uid=0(root) gid=0(root) groups=0(root)\n"],
     ["df", "Filesystem  Blocks  Used  Free  Use%  Mounted\nsfs1          256    25   231   10%  /\n"],
     ["mount", "/dev/sheet0 on / type sfs1 (rw)\nproc on /proc type proc (ro)\ndev on /dev type devfs (rw)\n"],
-    ["dmesg", "[0] sheets32 boot\n[1] mmu: 256 pages\n[2] timer: quantum 20\n[3] sfs1: mounted /\n[4] net0: 10.0.0.1/24\n[5] init: scheduler online\n"],
+    ["dmesg", "[0] sheets32 boot\n[1] mmu: 256 pages\n[2] timer: quantum 20\n[3] sfs1: mounted /\n[4] net0: 10.0.0.1/24\n[5] fb0: 32x18x6 cell framebuffer\n[6] init: scheduler online\n"],
     ["ls", null], ["lsb", null], ["lsh", null], ["ps", null], ["uptime", null], ["free", null],
     ["cat", null], ["echo", null], ["getpid", "4\n"], ["fork", "parent pid=4 child pid=9 cow=on\nchild exited 0\n"],
     ["mmap", "mmap 0x00090000 len=4096 rw ok; value=42; unmapped\n"], ["sleep", "slept 8 ticks; woke by timer irq\n"],
@@ -297,6 +345,10 @@ async function build(dst, boot = "./hello") {
     ["ip", "1: lo  inet 127.0.0.1/8 UP\n2: net0  inet 10.0.0.1/24 UP\n"],
     ["ping", "64 bytes from 10.0.0.2: icmp_seq=1 ttl=64 time=5 ticks\n1 packets transmitted, 1 received\n"],
     ["curl", "HTTP/1.1 200 OK\nContent-Type: text/plain\nContent-Length: 25\n\nhello from google sheets\n"],
+    ["pkg", "fetch sheet://repo/doom.pkg [4096 bytes]\nsha256 6e2d7b... ok\ninstalled /bin/doom mode 0755\nrun: doom\n"],
+    ["pkgl", "NAME   VERSION  STATE      SIZE\ndoom   0.3      installed  4096\n"],
+    ["pkgi", "doom 0.3 - clean-room 32x18 cell renderer\nabi sheets32-24; device /dev/fb0; package /pkg/doom.pkg\n"],
+    ["doom", "DOOM started on /dev/fb0\nopen VIDEO; controls: doom left | doom right | doom fire\n"],
     ["bad", "sh: command not found; type help\n"]
   ]
   const outLast = outs.length + 3
@@ -316,7 +368,7 @@ async function build(dst, boot = "./hello") {
   s.KERNEL.getRange("I" + oi("cat")).formulas = [[`=IFERROR(IF(MID('TERMINAL'!$B$5,5,1)="/",VLOOKUP(MID('TERMINAL'!$B$5,5,999),'FS'!$D$4:$F$${fsLast},3,FALSE),VLOOKUP("/home/user/"&MID('TERMINAL'!$B$5,5,999),'FS'!$D$4:$F$${fsLast},3,FALSE))&CHAR(10),"cat: no such file"&CHAR(10))`]]
   s.KERNEL.getRange("K3:L3").values = [["syscall", "no"]]
   s.KERNEL.getRange("K4:L" + (sys.length + 3)).values = sys
-  for (const r of ["A3:B9", `D3:E${cmdLast}`, `H3:I${outLast}`, `K3:L${sys.length + 3}`]) s.KERNEL.getRange(r).format.borders = { preset: "all", style: "thin", color: dim }
+  for (const r of ["A3:B10", `D3:E${cmdLast}`, `H3:I${outLast}`, `K3:L${sys.length + 3}`]) s.KERNEL.getRange(r).format.borders = { preset: "all", style: "thin", color: dim }
   s.KERNEL.getRange("A3:L3").format = { fill: hi, font: { name: "Consolas", bold: true, color: ink } }
   s.KERNEL.getRange("A1:L" + Math.max(cmdLast, outLast, sys.length + 3, 24)).format.fill = bg
   s.KERNEL.getRange("A3:L3").format.fill = hi
@@ -459,6 +511,33 @@ async function build(dst, boot = "./hello") {
   for (const r of ["A3:D5","A8:D10","F3:H10","A13:H14"]) s.NET.getRange(r).format.borders = { preset: "all", style: "thin", color: dim }
   for (const r of ["A3:D3","A8:D8","F3:H3","A13:H13"]) s.NET.getRange(r).format = { fill: hi, font: { name: "Consolas", bold: true, color: ink } }
   widths(s.NET, [18,19,14,14,14,18,14,18])
+
+  head(s.VIDEO, "A1:AH1", "SHEETFB0 / DOOM CELL PORT")
+  s.VIDEO.getRange("A3:G3").merge(); s.VIDEO.getRange("A3").formulas = [["=\"state \"&IF(LEFT('TERMINAL'!$B$5,4)=\"doom\",\"RUNNING\",\"OFFLINE\")"]]
+  s.VIDEO.getRange("H3:M3").merge(); s.VIDEO.getRange("H3").formulas = [["=\"frame \"&COUNTIF('CPU'!$E$10:$E$265,\"FRAME_PRESENT\")"]]
+  s.VIDEO.getRange("N3:S3").merge(); s.VIDEO.getRange("N3").values = [["mmio /dev/fb0"]]
+  s.VIDEO.getRange("T3:AH3").merge(); s.VIDEO.getRange("T3").values = [["doom | left | right | fire"]]
+  for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) {
+    const r = y + 5, c = x + 1
+    const sh = `IF('TERMINAL'!$B$5="doom left",5,IF('TERMINAL'!$B$5="doom right",-5,0))`
+    const a = `ABS((COLUMN()-17)-${sh})`
+    const z = `=IF(LEFT('TERMINAL'!$B$5,4)<>"doom",6,IF(AND(ROW()>=8,ROW()<=13,${a}<=IF(ROW()<10,1,2)),4,IF(AND('TERMINAL'!$B$5="doom fire",ROW()>=14,ROW()<=20,ABS(COLUMN()-17)<=INT((ROW()-13)/2)),5,IF(AND(ROW()>=20,ABS(COLUMN()-17)<=ROW()-19),3,IF(ROW()>=16,1,IF(OR(COLUMN()<=5+INT((ROW()-5)/2),COLUMN()>=30-INT((ROW()-5)/2)),2+MOD(COLUMN()+ROW(),2),0))))))`
+    s.VIDEO.getCell(r - 1, c).formulas = [[z]]
+  }
+  const fb = s.VIDEO.getRange("B5:AG22")
+  fb.format = { fill: "#020202", font: { name: "Consolas", size: 1, color: "#020202" }, horizontalAlignment: "center", verticalAlignment: "center", borders: { preset: "outside", style: "thin", color: "#51606f" } }
+  fb.format.numberFormat = ";;;"
+  for (const [n, col] of [[0,"#111827"],[1,"#40372f"],[2,"#7f1d1d"],[3,"#3d1010"],[4,"#ef4423"],[5,"#ffd166"],[6,"#020202"]]) {
+    fb.conditionalFormats.add("cellIs", { operator: "equal", formula: n, format: { fill: col, font: { color: col } } })
+  }
+  s.VIDEO.getRange("A24:AH24").merge(); s.VIDEO.getRange("A24").formulas = [["=IF(LEFT('TERMINAL'!$B$5,4)=\"doom\",\"E1M1 / cell renderer active / input=\"&'TERMINAL'!$B$5,\"run pkg install doom, then doom\")"]]
+  s.VIDEO.getRange("A1:AH25").format.fill = bg
+  s.VIDEO.getRange("B5:AG22").format.fill = "#020202"
+  s.VIDEO.getRange("A3:AH3").format = { fill: hi, font: { name: "Consolas", size: 8, bold: true, color: ink }, verticalAlignment: "center" }
+  s.VIDEO.getRange("A24:AH24").format = { fill: hi, font: { name: "Consolas", size: 9, color: fg }, horizontalAlignment: "center" }
+  s.VIDEO.getRange("A1:AH1").format.rowHeight = 28; s.VIDEO.getRange("A3:AH3").format.rowHeight = 20
+  for (let r = 5; r <= 22; r++) s.VIDEO.getRange("A" + r + ":AH" + r).format.rowHeight = 14
+  widths(s.VIDEO, [2,...Array(32).fill(3.4),2])
 
   for (const x of Object.values(s)) {
     const u = x.getUsedRange()

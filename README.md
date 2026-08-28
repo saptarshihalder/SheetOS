@@ -8,9 +8,21 @@ No Apps Script executes the machine. Cells are the machine.
 
 [Run SheetOS online](https://docs.google.com/spreadsheets/d/184JWz8AjGgu6X6uv5mov-WMurFrvhwUcK1ADBnkApcA/copy). Google makes an editable copy in your Drive; the public master stays read-only.
 
-The workbook has a Sheets32 instruction trace, user/kernel mode, timer interrupts, context switches, packed PCBs, an ELF-ish loader, a 20-call syscall ABI, copy-on-write fork, virtual memory, virtual disk, SFS1 filesystem, pipes, devices, `/proc`, signals, a terminal, task stats and a cell-backed Ethernet/IPv4/ICMP/TCP/HTTP stack.
+The workbook has a Sheets32 instruction trace, user/kernel mode, timer interrupts, context switches, packed PCBs, an ELF-ish loader, a 24-call syscall ABI, copy-on-write fork, virtual memory, virtual disk, SFS1 filesystem, pipes, devices, `/proc`, signals, a terminal, task stats, a cell-backed Ethernet/IPv4/ICMP/TCP/HTTP stack and a 32x18 framebuffer.
 
-Open `SheetOS.xlsx` in Google Sheets, edit `TERMINAL!B5`, then inspect `CPU`, `TASKS`, `MEMORY`, `DISK`, `FS`, `KERNEL`, `ROM` and `NET`.
+Open `SheetOS.xlsx` in Google Sheets, edit `TERMINAL!B5`, then inspect `CPU`, `TASKS`, `MEMORY`, `DISK`, `FS`, `KERNEL`, `ROM`, `NET` and `VIDEO`.
+
+Install and boot the tiny clean-room DOOM cell port:
+
+```text
+pkg install doom
+doom
+doom left
+doom right
+doom fire
+```
+
+`pkg install doom` follows the package manager through TCP, archive verification, inode write and chmod. `doom` loads `/bin/doom`, maps memory, opens `/dev/fb0`, writes 576 pixels and presents a frame. Open `VIDEO` to see it. The scene is original cell art; no proprietary WAD or game assets are bundled.
 
 Try:
 
@@ -58,4 +70,4 @@ Builds need the spreadsheet artifact runtime:
 node sheet.mjs build SheetOS.xlsx
 ```
 
-v0.2 keeps the trace unrolled to 256 clocks so the imported workbook works without permissions, extensions or server code.
+v0.3 keeps the trace unrolled to 256 clocks so the imported workbook works without permissions, extensions or server code.
