@@ -1,73 +1,56 @@
 # SheetOS
 
-A preemptive Unix-ish operating system that runs inside Google Sheets.
+A small preemptive operating system whose CPU and kernel execute inside Google Sheets.
 
-No Apps Script executes the machine. Cells are the machine.
+No Apps Script runs the machine. `CORE!B8` is the machine: iterative calculation feeds its previous packed state into a formula bytecode interpreter, executes one instruction, and writes the next state.
 
-[Get the current workbook](https://github.com/saptarshihalder/sheetOS-1/blob/main/SheetOS.xlsx).
+[Run SheetOS online](https://docs.google.com/spreadsheets/d/184JWz8AjGgu6X6uv5mov-WMurFrvhwUcK1ADBnkApcA/copy). Google creates an editable copy in your Drive.
 
-[Run SheetOS online](https://docs.google.com/spreadsheets/d/184JWz8AjGgu6X6uv5mov-WMurFrvhwUcK1ADBnkApcA/copy). Google makes an editable copy in your Drive; the public master stays read-only.
+## What is real in v0.4
 
-The workbook has a Sheets32 instruction trace, user/kernel mode, timer interrupts, context switches, packed PCBs, an ELF-ish loader, a 24-call syscall ABI, copy-on-write fork, virtual memory, virtual disk, SFS1 filesystem, pipes, devices, `/proc`, signals, a terminal, task stats, a cell-backed Ethernet/IPv4/ICMP/TCP/HTTP stack and a 32x18 framebuffer.
+- two-pass Sheets32 assembler and unified instruction ROM
+- fetch, decode, execute feedback loop
+- registers, PC, stack pointer and writable data memory
+- user and kernel modes with privileged-instruction faults
+- syscall trap, kernel vectors and `IRET`
+- packed process control blocks
+- three-instruction timer quantum
+- context save/restore and round-robin preemption
+- `fork`, process exit and protection faults
+- syscall-backed terminal output
+- live CPU, process, memory, ROM, source and kernel views
 
-Open `SheetOS.xlsx` in Google Sheets, edit `TERMINAL!B5`, then inspect `CPU`, `TASKS`, `MEMORY`, `DISK`, `FS`, `KERNEL`, `ROM`, `NET` and `VIDEO`.
-
-Install and boot the tiny clean-room DOOM cell port:
-
-```text
-pkg install doom
-doom
-doom left
-doom right
-doom fire
-```
-
-`pkg install doom` follows the package manager through TCP, archive verification, inode write and chmod. `doom` loads `/bin/doom`, maps memory, opens `/dev/fb0`, writes 576 pixels and presents a frame. Open `VIDEO` to see it. The scene is original cell art; no proprietary WAD or game assets are bundled.
-
-Try:
+Try these in `TERMINAL!B5`:
 
 ```text
+help
+boot
+uname -a
+ps
 ./hello
+./fib
 ./getpid
 ./forktest
-./mmaptest
-./sleep
-kill 9
-uname -a
-id
-uptime
-free
-df
-ls
-ls /bin
-cat notes.txt
-cat /etc/passwd
-echo hello
-ps
-demo
+./memtest
 ./priv
-cat /proc/cpuinfo
-cat /proc/meminfo
-cat users.txt | grep kevin | sort
-ip addr
-ping 10.0.0.2
-curl http://10.0.0.2/
+demo
 ```
 
-Start with `help`. `help commands`, `help syscalls`, `help isa` and `help fs` expose the full interface from inside the machine.
+`demo` starts two independently scheduled user programs. The timer interrupts them, the kernel saves their contexts, and their writes interleave in the terminal. `./forktest` creates a second PCB and runs both parent and child. `./priv` traps an illegal privileged instruction.
 
-`demo` runs two user processes. The timer saves and restores them every 20 instructions. Their writes arrive as `AAAAABBBBBAAAAA...` because those are real scheduled slices.
+If calculation is disabled, use **File → Settings → Calculation → Iterative calculation: On**, set maximum iterations to `1000`, and threshold to `0.0001`.
 
-The pipeline only runs the headless machine checks:
+## DOOM
+
+The old spreadsheet scene was not DOOM and has been removed. v0.4 does not claim to run DOOM. A real port needs the next layers: a C/LLVM target for Sheets32, a framebuffer device, an input device, a larger paged address space, and a freely distributable game-data path. Those are now possible to build on top of the real VM instead of faking their output.
+
+## Build
 
 ```sh
 node sheet.mjs test
-```
-
-Builds need the spreadsheet artifact runtime:
-
-```sh
 node sheet.mjs build SheetOS.xlsx
 ```
 
-v0.3 keeps the trace unrolled to 256 clocks so the imported workbook works without permissions, extensions or server code.
+The project intentionally stays small: the assembler, simulator, workbook builder, instruction set, kernel and programs live in `sheet.mjs`.
+
+The execution model was inspired by [Freak in the Sheets](https://devpost.com/software/freak-in-the-sheets-7jl542) and its [published VM/assembler sources](https://github.com/kognise/freak-in-the-sheets). SheetOS adds the kernel boundary: traps, processes, preemption, scheduling and syscalls.
