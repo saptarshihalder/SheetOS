@@ -1,4 +1,4 @@
-name: code1
+name: code9
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  code1:
+  code9:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -15,4 +15,7 @@ jobs:
         with:
           node-version: 22
       - run: node sheet.mjs test
+      - run: echo "caa3d9152830738325d0b0b2b1448c4cef25edeed1e3a5f979f6c7bbfada1683  doom.wasm" | sha256sum -c -
+      - run: echo "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771  doom1.wad" | sha256sum -c -
+      - run: test -s SheetOS.xlsx
       - run: test -z "$(find . -type f -name '*.gs' -print -quit)"

@@ -136,6 +136,54 @@ syscall
 movi 0 0
 syscall
 
+.org 190
+ls:
+movi 0 1
+movi 1 10
+syscall
+movi 0 0
+syscall
+
+.org 200
+cpuinfo:
+movi 0 1
+movi 1 11
+syscall
+movi 0 0
+syscall
+
+.org 210
+meminfo:
+movi 0 1
+movi 1 12
+syscall
+movi 0 0
+syscall
+
+.org 220
+pkgdoom:
+movi 0 1
+movi 1 13
+syscall
+movi 0 0
+syscall
+
+.org 230
+doom:
+movi 0 1
+movi 1 14
+syscall
+movi 0 0
+syscall
+
+.org 240
+pipe:
+movi 0 1
+movi 1 15
+syscall
+movi 0 0
+syscall
+
 .org 900
 sys_handler:
 ksys
@@ -186,16 +234,24 @@ const cmds = [
   ["help",1,a.labels.help],["./hello",2,a.labels.hello],["./fib",3,a.labels.fib],
   ["uname -a",4,a.labels.uname],["./forktest",5,a.labels.forktest],["ps",6,a.labels.ps],
   ["demo",7,a.labels.task_a],["./priv",8,a.labels.badpriv],["./memtest",9,a.labels.memtest],
-  ["./getpid",10,a.labels.getpid],["boot",11,a.labels.boot]
+  ["./getpid",10,a.labels.getpid],["boot",11,a.labels.boot],["ls",12,a.labels.ls],
+  ["cat /proc/cpuinfo",13,a.labels.cpuinfo],["cat /proc/meminfo",14,a.labels.meminfo],
+  ["pkg install doom",15,a.labels.pkgdoom],["doom",16,a.labels.doom],["pipe demo",17,a.labels.pipe]
 ]
 const str = new Map([
-  [1,"SheetOS 0.4 real-core\ncommands: help  boot  uname -a  ps  demo\nprograms: ./hello  ./fib  ./getpid  ./forktest  ./memtest  ./priv\ninspect: CORE CPU TASKS MEMORY ROM SOURCE KERNEL FS\nrerun: set RUN to 0, then 1\n"],
+  [1,"SheetOS 0.5\ncommands: help  boot  uname -a  ps  ls  demo  pipe demo\nfiles: cat /proc/cpuinfo  cat /proc/meminfo\nprograms: ./hello  ./fib  ./getpid  ./forktest  ./memtest  ./priv\npackages: pkg install doom  doom\ninspect: CORE CPU TASKS MEMORY ROM SOURCE KERNEL FS DOOM WVM CODE\nrerun: set RUN to 0, then 1\n"],
   [2,"hello from a formula-executed user process\n"],
   [3,"SheetOS sheets32 0.4 iterative preemptive\n"],
   [4,"parent: fork returned child pid 2\n"],
   [5,"child: fork returned 0\n"],
   [6,"A"],[7,"B"],[8,"sh: command not found; type help\n"],
-  [9,"boot: sheets32 ok\nboot: packed state ok\nboot: timer irq 3\nboot: kernel online\n"]
+  [9,"boot: sheets32 ok\nboot: packed state ok\nboot: timer irq 3\nboot: kernel online\n"],
+  [10,"bin  dev  home  proc  pkg  share\n"],
+  [11,"processor : 0\nmodel name : Google Sheets Virtual Processor\narchitecture : sheets32 + wasm32\nclock : spreadsheet-paced\nbogomips : absolutely not\n"],
+  [12,"MemTotal: 41091072 bytes\nPageSize: 2048 bytes\nProcesses: 4\nSpreadsheetCells: too many\n"],
+  [13,"pkg: verified wasmdoom + DOOM shareware E1\npkg: mounted /pkg/doom\nnext: open DOOM and set RUN to 1\n"],
+  [14,"doom: real engine is on the DOOM tab\ndoom: set RUN=1, choose a key, increment PULSE\n"],
+  [15,"cat -> pipe[0] -> grep -> pipe[1] -> sort\nthree scheduled processes; kernel buffers 256 bytes\n"]
 ])
 
 function init(c) {
@@ -271,7 +327,7 @@ function test() {
     d.out.includes("A"),d.out.includes("B"),d.sw>0,d.tick>40,
     k.out.includes("parent"),k.out.includes("child"),k.sw>0,
     p.out.includes("segmentation fault"),p.fault===1,
-    g.out.trim()==="1",cmds.length===11,str.size===9,
+    g.out.trim()==="1",cmds.length===17,str.size===15,run("ls").out.includes("proc"),run("pkg install doom").out.includes("wasmdoom"),
     a.rows.every(x=>Number.isInteger(x[0])&&Number.isInteger(x[1]))
   ]
   if(t.some(x=>!x)) throw new Error("bad "+t.map(Number).join(""))
@@ -285,8 +341,8 @@ function widths(s,z){for(let i=0;i<z.length;i++)s.getRangeByIndexes(0,i,1,1).for
 function vmf() {
   let f=`=LET(
 dd,CHAR(124),cmd,'TERMINAL'!$B$5,run,'TERMINAL'!$B$3<>0,
-want,IFERROR(VLOOKUP(cmd,'KERNEL'!$D$4:$F$20,2,FALSE),99),
-ent,IFERROR(VLOOKUP(cmd,'KERNEL'!$D$4:$F$20,3,FALSE),170),
+want,IFERROR(VLOOKUP(cmd,'KERNEL'!$D$4:$F$40,2,FALSE),99),
+ent,IFERROR(VLOOKUP(cmd,'KERNEL'!$D$4:$F$40,3,FALSE),170),
 old,B8,parts,SPLIT(IF(old="","0",old),dd,FALSE,FALSE),
 num,LAMBDA(ii,IFERROR(VALUE(INDEX(parts,1,ii)),0)),
 txt,LAMBDA(ii,IFERROR(TO_TEXT(INDEX(parts,1,ii)),"")),
@@ -308,7 +364,7 @@ trap,AND(mo=1,OR(opc=6,opc=7,opc>=20)),
 upc,SWITCH(opc,4,aa,5,IF(reg(aa)<>0,bb,ppc+1),6,900,7,910,IF(opc>=20,930,ppc+1)),
 uret,IF(trap,IF(opc=6,ppc+1,ppc),ret),umo,IF(trap,0,mo),
 sysop,AND(mo=0,opc=20),forking,AND(sysop,rr0=6,p2s=0),
-sout,IF(sysop,SWITCH(rr0,0,out,1,out&IFERROR(VLOOKUP(rr1,'KERNEL'!$H$4:$I$20,2,FALSE),"?"),2,out&TO_TEXT(rr1)&CHAR(10),3,out,4,out&"PID STATE PC"&CHAR(10)&"1 "&IF(p1s=1,"READY ","EXIT  ")&IF(pid=1,ret,p1pc)&CHAR(10)&"2 "&IF(p2s=1,"READY ","EXIT  ")&IF(pid=2,ret,p2pc)&CHAR(10)&"3 "&IF(p3s=1,"READY ","EXIT  ")&IF(pid=3,ret,p3pc)&CHAR(10),5,out,6,out,out&"bad syscall"&CHAR(10)),out),
+sout,IF(sysop,SWITCH(rr0,0,out,1,out&IFERROR(VLOOKUP(rr1,'KERNEL'!$H$4:$I$40,2,FALSE),"?"),2,out&TO_TEXT(rr1)&CHAR(10),3,out,4,out&"PID STATE PC"&CHAR(10)&"1 "&IF(p1s=1,"READY ","EXIT  ")&IF(pid=1,ret,p1pc)&CHAR(10)&"2 "&IF(p2s=1,"READY ","EXIT  ")&IF(pid=2,ret,p2pc)&CHAR(10)&"3 "&IF(p3s=1,"READY ","EXIT  ")&IF(pid=3,ret,p3pc)&CHAR(10),5,out,6,out,out&"bad syscall"&CHAR(10)),out),
 fout,IF(AND(mo=0,opc=25),sout&"segmentation fault pid "&pid&CHAR(10),sout),
 sr0,IF(sysop,SWITCH(rr0,3,pid,5,4096,6,IF(p2s=0,2,-1),ur0),ur0),sr1,ur1,sr2,ur2,sr3,ur3,
 fp2pc,IF(forking,ret,p2pc),fp2r0,IF(forking,0,p2r0),fp2r1,IF(forking,rr1,p2r1),fp2r2,IF(forking,rr2,p2r2),fp2r3,IF(forking,rr3,p2r3),fp2s,IF(forking,1,p2s),
@@ -337,11 +393,17 @@ TEXTJOIN(dd,FALSE,want,tk+1,bpid,fmo,fpc,br0,br1,br2,br3,ssp,fq,fret,bh,bf,bsy,b
 
 async function build(dst) {
   const {Workbook,SpreadsheetFile}=await import("@oai/artifact-tool")
-  const w=Workbook.create(), names=["TERMINAL","CORE","CPU","TASKS","MEMORY","ROM","SOURCE","KERNEL","FS","README"]
+  const wx=await import("./wasm.mjs"),root=path.dirname(fileURLToPath(import.meta.url))
+  const wp=path.resolve(root,"doom.wasm"),dp=path.resolve(root,"doom1.wad")
+  const ld=await wx.load(wp,dp),flat=wx.flat(ld.mod),shot=await wx.snap(wp,dp,5),img=wx.pages(shot.mem),ramn=Math.ceil(shot.mem.length/2048)
+  const {createHash}=await import("node:crypto"),hash=x=>createHash("sha256").update(x).digest("hex")
+  const wh=hash(await fs.readFile(wp)),dh=hash(await fs.readFile(dp))
+  const pal=Array.from({length:256},(_,i)=>[i,"#"+[shot.mem[shot.pal+i*3],shot.mem[shot.pal+i*3+1],shot.mem[shot.pal+i*3+2]].map(x=>x.toString(16).padStart(2,"0")).join("")])
+  const w=Workbook.create(), names=["TERMINAL","DOOM","CORE","CPU","TASKS","MEMORY","FS","KERNEL","ROM","SOURCE","WVM","WASM","TYPE","TABLE","CODE","RAM","IMAGE","LICENSE","README"]
   const s=Object.fromEntries(names.map(n=>[n,w.worksheets.add(n)]))
   for(const x of Object.values(s))x.showGridLines=false
 
-  head(s.TERMINAL,"A1:H1","SheetOS v0.4 / REAL CORE")
+  head(s.TERMINAL,"A1:H1","SheetOS v0.5 / REAL CORE + DOOM")
   s.TERMINAL.getRange("A3").values=[["RUN"]];s.TERMINAL.getRange("B3").values=[[1]]
   s.TERMINAL.getRange("D3:H3").merge();s.TERMINAL.getRange("D3").values=[["0 resets the machine / 1 executes until halt"]]
   s.TERMINAL.getRange("A5").values=[["$"]];s.TERMINAL.getRange("B5:H5").merge();s.TERMINAL.getRange("B5").values=[["help"]]
@@ -353,6 +415,21 @@ async function build(dst) {
   s.TERMINAL.getRange("B5:H5").format={fill:"#0d2014",font:{name:"Consolas",size:11,color:ink},borders:{preset:"outside",style:"thin",color:dim}}
   s.TERMINAL.getRange("B7:H22").format={fill:bg,font:{name:"Consolas",size:11,color:fg},wrapText:true,verticalAlignment:"top"}
   widths(s.TERMINAL,[5,18,18,18,18,18,18,18])
+
+  head(s.DOOM,"A1:CC1","DOOM / WASM32 PROCESS 4")
+  s.DOOM.getRange("A2:J2").values=[["RUN",0,"PULSE",0,"KEY","NONE","FRAMES",0,"STATE","offline"]]
+  s.DOOM.getRange("H2").formulas=[["=IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,16),0)"]]
+  s.DOOM.getRange("J2").formulas=[["=IF(B2=0,\"reset\",IF(IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,17),\"\")<>\"\",\"fault\",IF(IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,2),0)=1,\"running\",\"ready\")))"]]
+  s.DOOM.getRange("A4:CC4").merge();s.DOOM.getRange("A4").values=[["HOW TO PLAY  set RUN to 1. choose a key. increment PULSE by 1. each pulse queues keydown -> real game tick -> keyup. boot/menu: ENTER. move: UP/DOWN/LEFT/RIGHT. fire: CTRL. use: SPACE."]]
+  s.DOOM.getRange("A5:CC5").merge();s.DOOM.getRange("A5").values=[["This is wasmdoom's authentic GPL DOOM engine with id Software's redistributable shareware Episode 1 data. The formula VM executes 384 WebAssembly micro-ops per circular iteration. Expect spreadsheet-tier speed."]]
+  s.DOOM.getRange("J3:K15").values=[["key","code"],["NONE",0],["ENTER",13],["ESC",27],["UP",173],["DOWN",175],["LEFT",172],["RIGHT",174],["CTRL",157],["SPACE",32],["SHIFT",182],["ALT",184],["TAB",9]]
+  const px=`=LET(_a,${shot.fb}+(ROW()-8)*1280+(COLUMN()-2)*4,_v,IFERROR(VALUE(REGEXEXTRACT(INDEX('RAM'!$B$1:$B$512,1+MOD(_a,512)),"(?:^|,)"&_a&":([0-9]+)")),IFERROR(CODE(MID(VLOOKUP(QUOTIENT(_a,2048),'IMAGE'!$A$2:$B$${img.length+1},2,FALSE),1+MOD(_a,2048),1))-256,0)),SPARKLINE(1,{"charttype","bar";"max",1;"color1",INDEX('WASM'!$J$2:$J$257,1+_v)}))`
+  s.DOOM.getRange("B8").formulas=[[px]];s.DOOM.getRange("B8:CC57").fillDown();s.DOOM.getRange("B8:CC57").fillRight()
+  s.DOOM.getRange("A1:CC59").format.fill="#000000";s.DOOM.getRange("A2:J2").format={fill:hi,font:{name:"Consolas",bold:true,color:ink},borders:{preset:"all",style:"thin",color:dim}}
+  s.DOOM.getRange("A4:CC5").format={fill:bg,font:{name:"Consolas",size:9,color:fg},wrapText:true}
+  s.DOOM.getRange("B8:CC57").format={fill:"#000000",font:{color:"#000000",size:3},rowHeight:7,columnWidth:1.15}
+  s.DOOM.getRange("A58:CC58").merge();s.DOOM.getRange("A58").formulas=[["=\"micro-ops: \"&IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,15),0)&\"  pc: \"&IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,4),0)&\"  process: doom\""]]
+  s.DOOM.freezePanes.freezeRows(5)
 
   head(s.CORE,"A1:H1","SHEETS32 FEEDBACK CORE")
   s.CORE.getRange("A3:B6").values=[["signal","value"],["engine","iterative circular formula"],["state words",43],["quantum",3]]
@@ -387,8 +464,12 @@ async function build(dst) {
     for(let j=0;j<5;j++)s.TASKS.getCell(r-1,j+2).formulas=[[ `=IFERROR(INDEX(SPLIT('CORE'!$B$8,CHAR(124),FALSE,FALSE),1,${base+j}),0)` ]]
     s.TASKS.getRange("H"+r).formulas=[["=IF('CPU'!$D$4=A"+r+",'CPU'!$B$4,0)"]]
   }
-  s.TASKS.getRange("A1:H9").format.fill=bg;s.TASKS.getRange("A3:H6").format.borders={preset:"all",style:"thin",color:dim};s.TASKS.getRange("A3:H3").format.fill=hi
-  s.TASKS.getRange("B4:B6").conditionalFormats.add("containsText",{text:"RUNNING",format:{fill:"#174a2e",font:{color:"#7cff9b",bold:true}}});widths(s.TASKS,[8,14,12,10,10,10,10,10])
+  s.TASKS.getRange("A7:H7").values=[[4,"",0,0,0,0,0,0]]
+  s.TASKS.getRange("B7").formulas=[["=IF('DOOM'!$B$2=0,\"STOPPED\",IFERROR(IF(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,2)=1,\"RUNNING\",\"READY\"),\"READY\"))"]]
+  s.TASKS.getRange("C7").formulas=[["=IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,4),0)"]]
+  s.TASKS.getRange("H7").formulas=[["=IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,15),0)"]]
+  s.TASKS.getRange("A1:H9").format.fill=bg;s.TASKS.getRange("A3:H7").format.borders={preset:"all",style:"thin",color:dim};s.TASKS.getRange("A3:H3").format.fill=hi
+  s.TASKS.getRange("B4:B7").conditionalFormats.add("containsText",{text:"RUNNING",format:{fill:"#174a2e",font:{color:"#7cff9b",bold:true}}});widths(s.TASKS,[8,14,12,10,10,10,10,10])
 
   head(s.MEMORY,"A1:H1","PACKED MEMORY / DATA PAGE")
   s.MEMORY.getRange("A3:B3").values=[["address","word"]]
@@ -406,31 +487,64 @@ async function build(dst) {
   s.SOURCE.getRange("A3:B"+(sl.length+3)).values=[["line","source"],...sl];s.SOURCE.getRange("A1:D"+(sl.length+3)).format.fill=bg;s.SOURCE.getRange("A3:B3").format.fill=hi;s.SOURCE.getRange("A3:B"+(sl.length+3)).format.borders={preset:"inside",style:"thin",color:"#14351f"};s.SOURCE.freezePanes.freezeRows(3);widths(s.SOURCE,[9,55,4,4])
 
   head(s.KERNEL,"A1:I1","KERNEL / ABI")
-  s.KERNEL.getRange("A3:B3").values=[["syscall","no"]];s.KERNEL.getRange("A4:B10").values=[["EXIT",0],["WRITE_STR",1],["WRITE_INT",2],["GETPID",3],["PS",4],["MMAP",5],["FORK",6]]
+  s.KERNEL.getRange("A3:B3").values=[["syscall","no"]];s.KERNEL.getRange("A4:B20").values=[["EXIT",0],["WRITE_STR",1],["WRITE_INT",2],["GETPID",3],["PS",4],["MMAP",5],["FORK",6],["READ",7],["OPEN",8],["CLOSE",9],["EXEC",10],["WAIT",11],["PIPE",12],["SLEEP",13],["BRK",14],["WVM_STEP",15],["IOCTL",16]]
   s.KERNEL.getRange("D3:F3").values=[["command","id","entry"]];s.KERNEL.getRange("D4:F"+(cmds.length+3)).values=cmds
   s.KERNEL.getRange("H3:I3").values=[["string","data"]];s.KERNEL.getRange("H4:I"+(str.size+3)).values=[...str]
-  for(const r of ["A3:B10","D3:F"+(cmds.length+3),"H3:I"+(str.size+3)])s.KERNEL.getRange(r).format.borders={preset:"all",style:"thin",color:dim}
+  for(const r of ["A3:B20","D3:F"+(cmds.length+3),"H3:I"+(str.size+3)])s.KERNEL.getRange(r).format.borders={preset:"all",style:"thin",color:dim}
   s.KERNEL.getRange("A1:I"+Math.max(14,cmds.length+4)).format.fill=bg;s.KERNEL.getRange("A3:I3").format.fill=hi;s.KERNEL.getRange("I4:I"+(str.size+3)).format.wrapText=true;widths(s.KERNEL,[18,8,3,24,8,10,3,10,55])
 
   head(s.FS,"A1:F1","SFS / EXECUTABLE TABLE")
   const files=cmds.filter(x=>x[0].startsWith("./")).map((x,i)=>[i+1,"elf","0755","/bin/"+x[0].slice(2),x[2],"ROM"])
+  files.push([40,"dir","0555","/proc",0,"VFS"],[41,"proc","0444","/proc/cpuinfo",0,"kernel"],[42,"proc","0444","/proc/meminfo",0,"kernel"],[50,"pkg","0555","/pkg/doom",633,"WVM"],[51,"wasm","0555","/pkg/doom/doom.wasm",flat.z.length,"CODE"],[52,"iwad","0444","/share/doom/doom1.wad",shot.mem.length,"IMAGE"],[60,"dev","0666","/dev/console",0,"terminal"],[61,"dev","0666","/dev/null",0,"null"])
   s.FS.getRange("A3:F"+(files.length+3)).values=[["inode","type","mode","path","entry","backing"],...files]
   s.FS.getRange("A1:F"+(files.length+5)).format.fill=bg;s.FS.getRange("A3:F3").format.fill=hi;s.FS.getRange("A3:F"+(files.length+3)).format.borders={preset:"all",style:"thin",color:dim};widths(s.FS,[9,10,10,24,10,12])
 
-  head(s.README,"A1:H1","WHAT IS REAL IN v0.4")
-  s.README.getRange("A3:H3").merge();s.README.getRange("A3").values=[["The prior trace renderer is gone. CORE!B8 is a circular formula: each iteration fetches one instruction, mutates atomic CPU/process/memory state, handles traps, and eventually converges at halt."]]
-  s.README.getRange("A5:B13").values=[
-    ["part","implementation"],["CPU","formula bytecode interpreter"],["clock","Google Sheets iterative calculation"],["memory","43-field atomic state + writable data words"],["mode","USER / KERNEL enforced by decoder"],["interrupt","quantum 3 -> 920 timer vector"],["processes","three packed PCBs + round-robin scheduler"],["syscalls","trap at 900; IRET at 901"],["fork","child PCB created by syscall 6"]
+  head(s.WVM,"A1:H1","WASM32 FORMULA MACHINE")
+  s.WVM.getRange("A2").values=[["packed state"]];s.WVM.getRange("B2:H8").merge();s.WVM.getRange("B2").formulas=[[wx.formula(384)]]
+  s.WVM.getRange("A10:B26").values=[["field","value"],["token",0],["active",0],["function",0],["pc",0],["value stack",""],["locals",""],["control stack",""],["frame base",0],["instructions",0],["frames",0],["fault",""],["write overlay",""],["bulk kind",0],["bulk bytes",0],["global 0",0],["batch",384]]
+  const di=[[11,1],[12,2],[13,3],[14,4],[15,5],[16,6],[17,7],[18,8],[19,15],[20,16],[21,17],[22,14],[23,19],[24,22],[25,25]]
+  for(const [r,i] of di)s.WVM.getRange("B"+r).formulas=[[`=IFERROR(INDEX(SPLIT($B$2,CHAR(124),FALSE,FALSE),1,${i}),0)`]]
+  s.WVM.getRange("A1:H28").format.fill=bg;s.WVM.getRange("B2:H8").format={fill:"#020402",font:{name:"Consolas",size:7,color:fg},wrapText:true,verticalAlignment:"top",borders:{preset:"outside",style:"thin",color:dim}};s.WVM.getRange("A10:B26").format.borders={preset:"all",style:"thin",color:dim};s.WVM.getRange("A10:B10").format.fill=hi;widths(s.WVM,[18,40,14,14,14,14,14,14])
+
+  head(s.WASM,"A1:J1","DOOM PACKAGE / FUNCTION DIRECTORY")
+  s.WASM.getRange("A2:G"+(flat.fn.length+1)).values=flat.fn
+  s.WASM.getRange("A1:G1").values=[["function","type","entry","params","results","locals","total locals"]]
+  const exrows=Object.entries(ld.mod.ex).map(([k,v])=>[k,v,flat.at[v]])
+  s.WASM.getRange("L1:N"+(exrows.length+1)).values=[["export","function","entry"],...exrows]
+  s.WASM.getRange("I1:J257").values=[["palette","rgb"],...pal]
+  s.WASM.getRange("A1:N"+Math.max(flat.fn.length+1,258)).format.fill=bg;s.WASM.getRange("A1:N1").format.fill=hi;s.WASM.getRange("A1:G"+(flat.fn.length+1)).format.borders={preset:"inside",style:"thin",color:"#14351f"};s.WASM.freezePanes.freezeRows(1);widths(s.WASM,[10,8,12,9,9,9,12,3,10,14,3,34,10,12])
+
+  s.TYPE.getRange("A1:C"+(flat.ty.length+1)).values=[["type","params","results"],...flat.ty];s.TYPE.getRange("A1:C"+(flat.ty.length+1)).format.fill=bg;s.TYPE.getRange("A1:C1").format.fill=hi;widths(s.TYPE,[10,10,10])
+  s.TABLE.getRange("A1:C"+(flat.tab.length+1)).values=[["slot","function","entry"],...flat.tab];s.TABLE.getRange("A1:C"+(flat.tab.length+1)).format.fill=bg;s.TABLE.getRange("A1:C1").format.fill=hi;widths(s.TABLE,[10,10,12])
+
+  const code=flat.z.map(v=>[v[1]+";"+v[2]+";"+v[3]+";"+v[4]])
+  s.CODE.getRange("A1:A"+(code.length+1)).values=[["packed op;a;b;extra"],...code]
+  s.CODE.getRange("A1:A"+(code.length+1)).format.fill=bg;s.CODE.getRange("A1").format.fill=hi;s.CODE.freezePanes.freezeRows(1);widths(s.CODE,[34])
+
+  s.IMAGE.getRange("A1:B"+(img.length+1)).values=[["page","checkpoint"],...img];s.IMAGE.getRange("A1:B1").format.fill=hi;widths(s.IMAGE,[10,12])
+  s.RAM.getRange("A1:A512").values=Array.from({length:512},(_,i)=>[i])
+  const rf=`=LET(_ov,IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,14),""),_hit,IFERROR(FILTER(SPLIT(_ov,",",FALSE,FALSE),MOD(VALUE(REGEXEXTRACT(SPLIT(_ov,",",FALSE,FALSE),"^[0-9]+")),512)=A1),""),IF('DOOM'!$B$2=0,"",IF(_ov="",B1,REDUCE(_hit,B1,LAMBDA(_m,_e,IF(_e="",_m,LET(_a,VALUE(REGEXEXTRACT(_e,"^[0-9]+")),_q,IFERROR(REGEXREPLACE(_m,"(?:^|,)"&_a&":[0-9]+,?",""),_m),_e&IF(_q<>"",","&_q,"")))))))`
+  s.RAM.getRange("B1").formulas=[[rf]];s.RAM.getRange("B1:B512").fillDown();widths(s.RAM,[10,24])
+
+  head(s.LICENSE,"A1:H1","SOURCE / LICENSE / REPRODUCIBILITY")
+  s.LICENSE.getRange("A3:B10").values=[["component","source"],["engine","wasmdoom / GPL-2.0"],["engine commit","dd321b50b89b5085698cfbf2ff01b2f741da8206"],["engine source","https://github.com/theMagicalKarp/wasmdoom"],["engine sha256",wh],["game data","DOOM v1.9 shareware Episode 1"],["shareware notice","https://www.doomclassic.com/doominfo.htm"],["IWAD sha256",dh]]
+  s.LICENSE.getRange("A12:H12").merge();s.LICENSE.getRange("A12").values=[["DOOM is a trademark of id Software. No registered/commercial IWAD is included. This public copy contains only the freely redistributable shareware episode. Executable rows correspond to the linked GPL engine source."]]
+  s.LICENSE.getRange("A1:H14").format.fill=bg;s.LICENSE.getRange("A3:B10").format.borders={preset:"all",style:"thin",color:dim};s.LICENSE.getRange("A3:B3").format.fill=hi;s.LICENSE.getRange("A12:H12").format.wrapText=true;widths(s.LICENSE,[20,78,10,10,10,10,10,10])
+
+  head(s.README,"A1:H1","WHAT IS REAL IN v0.5")
+  s.README.getRange("A3:H3").merge();s.README.getRange("A3").values=[["Two formula computers share this workbook. CORE is the preemptive sheets32 kernel. WVM is a wasm32 engine that fetches and executes the real DOOM port instruction-by-instruction from CODE, reading and writing packed RAM pages. There is no Apps Script execution."]]
+  s.README.getRange("A5:B16").values=[
+    ["part","implementation"],["CPU","formula bytecode interpreter"],["clock","Google Sheets iterative calculation"],["memory","packed sheets32 state + 39.2 MiB paged wasm RAM"],["mode","USER / KERNEL enforced by decoder"],["interrupt","quantum 3 -> 920 timer vector"],["processes","three packed PCBs + DOOM process"],["syscalls","trap at 900; IRET at 901; extended ABI reserved"],["fork","child PCB created by syscall 6"],["DOOM","67,512 decoded wasm instructions / 703 functions"],["framebuffer","real 320x200 indexed video RAM, sampled to 80x50"],["checkpoint","real engine booted five ticks; subsequent ticks execute here"]
   ]
-  s.README.getRange("A15:H15").merge();s.README.getRange("A15").values=[["Required Google setting: File > Settings > Calculation > Iterative calculation ON, maximum iterations 1000, threshold 0.0001. No Apps Script."]]
-  s.README.getRange("A17:H17").merge();s.README.getRange("A17").values=[["Inspiration: https://devpost.com/software/freak-in-the-sheets-7jl542  Source studied independently: https://github.com/kognise/freak-in-the-sheets"]]
-  s.README.getRange("A1:H19").format.fill=bg;s.README.getRange("A3:H3").format.wrapText=true;s.README.getRange("A5:B13").format.borders={preset:"all",style:"thin",color:dim};s.README.getRange("A5:B5").format.fill=hi;s.README.getRange("A15:H17").format.wrapText=true;widths(s.README,[18,55,12,12,12,12,12,12])
+  s.README.getRange("A18:H18").merge();s.README.getRange("A18").values=[["Required Google setting: File > Settings > Calculation > Iterative calculation ON, maximum iterations 10000, threshold 0.0001. Start DOOM with RUN=1, choose a key, then increment PULSE. No Apps Script."]]
+  s.README.getRange("A20:H20").merge();s.README.getRange("A20").values=[["Inspiration: https://devpost.com/software/freak-in-the-sheets-7jl542  Formula VM: https://github.com/kognise/freak-in-the-sheets  Engine: https://github.com/theMagicalKarp/wasmdoom  Shareware notice: https://www.doomclassic.com/doominfo.htm"]]
+  s.README.getRange("A1:H22").format.fill=bg;s.README.getRange("A3:H3").format.wrapText=true;s.README.getRange("A5:B16").format.borders={preset:"all",style:"thin",color:dim};s.README.getRange("A5:B5").format.fill=hi;s.README.getRange("A18:H20").format.wrapText=true;widths(s.README,[18,68,12,12,12,12,12,12])
 
   for(const x of Object.values(s)){const u=x.getUsedRange();if(u){u.format.font.name="Consolas";u.format.font.color=fg}}
   await fs.mkdir(path.dirname(dst),{recursive:true})
   const out=await SpreadsheetFile.exportXlsx(w);await out.save(dst)
-  const pv=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","preview8");await fs.mkdir(pv,{recursive:true})
-  for(const n of names){const b=await w.render({sheetName:n,autoCrop:"all",scale:1,format:"png"});await fs.writeFile(path.join(pv,n.toLowerCase()+".png"),new Uint8Array(await b.arrayBuffer()))}
+  const pv=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","preview9");await fs.mkdir(pv,{recursive:true})
+  for(const n of ["TERMINAL","DOOM","CPU","TASKS","FS","README"]){const b=await w.render({sheetName:n,autoCrop:"all",scale:1,format:"png"});await fs.writeFile(path.join(pv,n.toLowerCase()+".png"),new Uint8Array(await b.arrayBuffer()))}
   const ck=await w.inspect({kind:"table",sheetId:"TERMINAL",range:"A1:H27",include:"values,formulas",tableMaxRows:27,tableMaxCols:8,maxChars:5000})
   const er=await w.inspect({kind:"match",searchTerm:"#REF!|#DIV/0!|#VALUE!|#NAME\\?|#N/A",options:{useRegex:true,maxResults:100},summary:"err",maxChars:3000})
   process.stdout.write(ck.ndjson+"\n"+er.ndjson+"\n"+dst+"\n")
