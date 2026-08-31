@@ -50,7 +50,7 @@ Open `DOOM` and:
 
 One pulse queues `keydown -> wasmdoom_tick -> keyup`. The WVM executes 384 micro-operations per circular iteration. It is intentionally, spectacularly slow.
 
-Use **File -> Settings -> Calculation**, turn iterative calculation on, set maximum iterations to `10000`, and threshold to `0.0001`.
+Use **File -> Settings -> Calculation**, turn iterative calculation on, set maximum iterations to `10`, and threshold to `0.0001`.
 
 ## What is in the workbook
 

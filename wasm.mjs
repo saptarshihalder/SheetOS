@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 
 const rq=createRequire(import.meta.url)
 let wf
-for(const x of [process.env.WABT,"wabt","../ref/wasm-node/node_modules/wabt"].filter(Boolean)){try{wf=rq(x);break}catch{}}
+for(const x of [typeof process!=="undefined"?process.env.WABT:null,"wabt","../ref/wasm-node/node_modules/wabt"].filter(Boolean)){try{wf=rq(x);break}catch{}}
 if(!wf)throw new Error("install wabt: npm i wabt")
 const wabt=await wf()
 
@@ -234,20 +234,23 @@ export function formula(batch=256){
   c("i64.shl",bin("_x*2^_y"));c("i64.shr_u",bin("FLOOR(_x/2^_y)"));c("i64.mul",bin("_x*_y"));c("i64.div_u",bin("FLOOR(_x/_y)"))
   c("f64.div",bin("_x/_y"));c("f64.mul",bin("_x*_y"));c("f64.ge",cmp("_x>=_y"));c("f64.lt",cmp("_x<_y"))
   c("unreachable",ss("_st",2,"0",17,'"unreachable f="&_fn&" pc="&_pc'))
+  let sw="_bad"
+  for(let i=cases.length;i>0;i-=40)sw=`SWITCH(_op,${cases.slice(Math.max(0,i-40),i).join(",")},${sw})`
   let f=`=LET(
-_old,B2,_run,'DOOM'!$B$2<>0,_pulse,'DOOM'!$B$3,_key,IFERROR(VLOOKUP('DOOM'!$B$4,'DOOM'!$J$3:$K$15,2,FALSE),0),
+_old,B2,_run,'DOOM'!$B$2<>0,_pulse,'DOOM'!$D$2,_key,SWITCH('DOOM'!$F$2,"ENTER",13,"ESC",27,"UP",173,"DOWN",175,"LEFT",172,"RIGHT",174,"CTRL",157,"SPACE",32,"SHIFT",182,"ALT",184,"TAB",9,0),
 _sp,LAMBDA(_s,_i,IFERROR(INDEX(SPLIT(_s,"|",FALSE,FALSE),1,_i),"")),
-_ini,TEXTJOIN("|",FALSE,0,0,0,0,"","","",0,"","","","","","",0,0,"","",0,0,0,0,0,1),
-_bo,_sp(IF(_old="",_ini,_old),14),
-_ss,LAMBDA(_s,_i,_v,TEXTJOIN("|",FALSE,IF(SEQUENCE(1,25)=_i,_v,SPLIT(_s,"|",FALSE,FALSE)))),
-_seed,_ss(IF(_old="",_ini,_old),14,""),
-IF(NOT(_run),_ini,REDUCE(SEQUENCE(${batch}),_seed,LAMBDA(_st,_ii,LET(
+_ini,TEXTJOIN("|",FALSE,0,0,0,0,"","","",0,"","","","","","",0,0,"","",0,0,0,0,0,0,1048576),
+_start,IF(OR(_old="",_old=0),_ini,_old),
+_bo,_sp(_start,14),
+_ss,LAMBDA(_s,_i,_v,SUBSTITUTE(REGEXREPLACE(_s,"^((?:[^|]*[|]){"&(_i-1)&"})[^|]*","$1"&CHAR(1)&TO_TEXT(_v)),CHAR(1),"")),
+_seed,_ss(_start,14,""),
+IF(NOT(_run),_ini,REDUCE(_seed,SEQUENCE(${batch}),LAMBDA(_st,_ii,LET(
 _p,LAMBDA(_i,_sp(_st,_i)),_n,LAMBDA(_i,IFERROR(VALUE(_p(_i)),0)),
 _tok,_n(1),_on,_n(2),_fn,_n(3),_pc,_n(4),_vs,_p(5),_ls,_p(6),_ct,_p(7),_fb,_n(8),
 _cf,_p(9),_cp,_p(10),_cb,_p(11),_cl,_p(12),_cc,_p(13),_ov,_p(14),_ins,_n(15),_frs,_n(16),_fault,_p(17),_qu,_p(18),
 _bk,_n(19),_bd,_n(20),_bs,_n(21),_bn,_n(22),_bv,_n(23),_dl,_n(24),_g,_n(25),
 _cnt,LAMBDA(_s,IF(_s="",0,COUNTA(SPLIT(_s,",")))),
-_get,LAMBDA(_s,_i,IFERROR(VALUE(INDEX(SPLIT(_s,",",FALSE,FALSE),1,_i)),0)),
+_get,LAMBDA(_s,_i,IFERROR(VALUE(REGEXEXTRACT(_s,"^(?:[^,]*,){"&(_i-1)&"}([^,]*)")),0)),
 _word,LAMBDA(_s,_d,_i,IFERROR(INDEX(SPLIT(INDEX(SPLIT(_s,_d,FALSE,FALSE),1,1),",",FALSE,FALSE),1,_i),"")),
 _cut,LAMBDA(_s,_k,IF(_k=0,_s,IFERROR(REGEXREPLACE(_s,"^(?:[^,]+,?){"&_k&"}",""),""))),
 _skip,LAMBDA(_s,_k,_d,IF(_k=0,_s,IFERROR(REGEXREPLACE(_s,"^(?:[^"&_d&"]+"&_d&"?){"&_k&"}",""),""))),
@@ -256,7 +259,8 @@ _pre,LAMBDA(_v,_s,_d,_v&IF(_s<>"",_d&_s,"")),
 _u,LAMBDA(_v,MOD(_v,4294967296)),_i32,LAMBDA(_v,LET(_q,_u(_v),IF(_q>=2147483648,_q-4294967296,_q))),
 _sx,LAMBDA(_v,_b,LET(_q,MOD(_v,2^_b),IF(_q>=2^(_b-1),_q-2^_b,_q))),
 _mul,LAMBDA(_aa,_bb,MOD(MOD(_u(_aa),65536)*MOD(_u(_bb),65536)+65536*(QUOTIENT(_u(_aa),65536)*MOD(_u(_bb),65536)+MOD(_u(_aa),65536)*QUOTIENT(_u(_bb),65536)),4294967296)),
-_sl,LAMBDA(_s,_i,_v,TEXTJOIN(",",FALSE,IF(SEQUENCE(1,MAX(1,_cnt(_s)))=_i+1,_v,SPLIT(IF(_s="","0",_s),",",FALSE,FALSE)))),
+LET(
+_sl,LAMBDA(_s,_i,_v,SUBSTITUTE(REGEXREPLACE(IF(_s="","0",_s),"^((?:[^,]*,){"&_i&"})[^,]*","$1"&CHAR(1)&TO_TEXT(_v)),CHAR(1),"")),
 _rd,LAMBDA(_ad,IFERROR(VALUE(REGEXEXTRACT(_ov,"(?:^|,)"&TO_TEXT(_ad)&":([0-9]+)")),IFERROR(VALUE(REGEXEXTRACT(_bo,"(?:^|,)"&TO_TEXT(_ad)&":([0-9]+)")),IFERROR(VALUE(REGEXEXTRACT(INDEX('RAM'!$B$1:$B$512,1+MOD(_ad,512)),"(?:^|,)"&TO_TEXT(_ad)&":([0-9]+)")),IFERROR(CODE(MID(VLOOKUP(QUOTIENT(_ad,2048),'IMAGE'!$A$2:$B$4000,2,FALSE),1+MOD(_ad,2048),1))-256,0))))),
 _ld,LAMBDA(_ad,_sz,SUM(MAP(SEQUENCE(1,_sz,0),LAMBDA(_k,_rd(_ad+_k)*256^_k)))),
 _wr,LAMBDA(_ad,_v,_sz,TEXTJOIN(",",FALSE,MAP(SEQUENCE(1,_sz,0),LAMBDA(_k,(_ad+_k)&":"&MOD(QUOTIENT(MOD(_v,256^_sz),256^_k),256))))&IF(_ov<>"",","&_ov,"")),
@@ -276,24 +280,25 @@ _ret,LET(_nr,_ft(_fn,5),_base,_cut(_vs,MAX(0,_cnt(_vs)-_fb)),_vr,IF(_nr=1,_push(
     _ss(_ss(_ss(_ns,11,_cut(_cb,1)),12,_skip(_cl,1,"!")),13,_skip(_cc,1,"!"))),
   IF(_qu<>"",LET(_j,IFERROR(REGEXEXTRACT(_qu,"^[^~]+"),""),_nf,VALUE(INDEX(SPLIT(_j,","),1,1)),_na,VALUE(INDEX(SPLIT(_j,","),1,2)),_nc,VALUE(INDEX(SPLIT(_j,","),1,3)),_root(_st,_nf,_na,_nc,_skip(_qu,1,"~"))),
     _ss(_ss(_ss(_ss(_st,1,_pulse),2,0),5,_vr),16,_frs+1)))),
+LET(
 _frame,LAMBDA(_k,_at,_ba,_rr,_en,_k&","&_at&","&_ba&","&_rr&","&_en&IF(_ct<>"","~"&_ct,"")),
 _blk,_ss(_ss(_st,4,_pc+1),7,_frame("B",_pc+1,_cnt(_vs),_q,_a)),
 _lop,_ss(_ss(_st,4,_pc+1),7,_frame("L",_pc+1,_cnt(_vs),_q,_a)),
-_iff,LET(_vb,_cut(_vs,1),_nf,_frame("I",_pc+1,_cnt(_vb),_q,_a),IF(_y<>0,_ss(_ss(_st,4,_pc+1),5,_vb),7,_nf),IF(_b<>0,_ss(_ss(_ss(_st,4,_b),5,_vb),7,_nf),_ss(_ss(_st,4,_a),5,_vb)))),
+_iff,LET(_vb,_cut(_vs,1),_nf,_frame("I",_pc+1,_cnt(_vb),_q,_a),IF(_y<>0,_ss(_ss(_ss(_st,4,_pc+1),5,_vb),7,_nf),IF(_b<>0,_ss(_ss(_ss(_st,4,_b),5,_vb),7,_nf),_ss(_ss(_st,4,_a),5,_vb)))),
 _dep,IF(_op="br_table",LET(_ix,_u(_y),_aa,SPLIT(_q,",",FALSE,FALSE),VALUE(INDEX(_aa,1,MIN(_ix+1,COUNTA(_aa))))),_a),
 _go,IF(_op="br",1,_y<>0),_vb,IF(_op="br",_vs,_cut(_vs,1)),_tf,IFERROR(INDEX(SPLIT(_ct,"~",FALSE,FALSE),1,_dep+1),"B,0,0,0,0"),
 _tk,INDEX(SPLIT(_tf,","),1,1),_ta,VALUE(INDEX(SPLIT(_tf,","),1,2)),_tb,VALUE(INDEX(SPLIT(_tf,","),1,3)),_tr,VALUE(INDEX(SPLIT(_tf,","),1,4)),_te,VALUE(INDEX(SPLIT(_tf,","),1,5)),
 _tv,_cut(_vb,MAX(0,_cnt(_vb)-_tb)),_branch,IF(NOT(_go),_ss(_ss(_st,4,_pc+1),5,_vb),LET(_vv,IF(_tr=1,_push(_get(_vb,1),_tv),_tv),IF(_tk="L",_ss(_ss(_ss(_st,4,_ta),5,_vv),7,_skip(_ct,_dep,"~")),_ss(_ss(_ss(_st,4,_te),5,_vv),7,_skip(_ct,_dep+1,"~"))))),
 _mcp,LET(_nn,_y,_sr,_x,_ds,_w,_back,AND(_ds>_sr,_ds<_sr+_nn),_ss(_ss(_ss(_ss(_ss(_ss(_ss(_st,4,_pc+1),5,_cut(_vs,3)),19,IF(_nn>0,1,0)),20,IF(_back,_ds+_nn-1,_ds)),21,IF(_back,_sr+_nn-1,_sr)),22,_nn),24,IF(_back,-1,1))),
-_mfl,LET(_nn,_y,_vl,_x,_ds,_w,_ss(_ss(_ss(_ss(_ss(_ss(_st,4,_pc+1),5,_cut(_vs,3)),19,IF(_nn>0,2,0)),20,_ds),22,_nn),23,_vl),24,1)),
+_mfl,LET(_nn,_y,_vl,_x,_ds,_w,_ss(_ss(_ss(_ss(_ss(_ss(_ss(_st,4,_pc+1),5,_cut(_vs,3)),19,IF(_nn>0,2,0)),20,_ds),22,_nn),23,_vl),24,1)),
 _bulk,LET(_byte,IF(_bk=1,_rd(_bs),_bv),_no,_wr(_bd,_byte,1),_ns,_ss(_ss(_ss(_ss(_st,14,_no),20,_bd+_dl),21,_bs+_dl),22,_bn-1),IF(_bn=1,_ss(_ns,19,0),_ns)),
 _bad,_ss(_ss(_st,2,0),17,"bad op "&_op&" f="&_fn&" pc="&_pc),
-IF(_fault<>"",_st,IF(AND(_on=0,_tok<>_pulse),_boot,IF(_on=0,_st,IF(_bn>0,_bulk,LET(_next,SWITCH(_op,${cases.join(",")},_bad),_ss(_next,15,_ins+1))))))
-))))))`.replace(/\n\s*/g,"")
+IF(_fault<>"",_st,IF(AND(_on=0,_tok<>_pulse),_boot,IF(_on=0,_st,IF(_bn>0,_bulk,LET(_next,${sw},_ss(_next,15,_ins+1))))))
+)))))))`.replace(/\n\s*/g,"")
   return f
 }
 
-if(process.argv[1]===fileURLToPath(import.meta.url)){
+if(typeof process!=="undefined"&&process.argv[1]===fileURLToPath(import.meta.url)){
   let {mod,mem,wad}=await load(process.argv[2],process.argv[3]),w=new W(mod,mem)
   console.log({fn:mod.fn.length,types:mod.ty.length,globals:mod.gl.length,table:mod.tab.length,mem:mem.length,wad,init:mod.ex.wasmdoom_init})
   w.run(mod.ex.wasmdoom_init,[],2e8)
