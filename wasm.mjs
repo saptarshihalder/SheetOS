@@ -295,7 +295,10 @@ _bulk,LET(_byte,IF(_bk=1,_rd(_bs),_bv),_no,_wr(_bd,_byte,1),_ns,_ss(_ss(_ss(_ss(
 _bad,_ss(_ss(_st,2,0),17,"bad op "&_op&" f="&_fn&" pc="&_pc),
 IF(_fault<>"",_st,IF(AND(_on=0,_tok<>_pulse),_boot,IF(_on=0,_st,IF(_bn>0,_bulk,LET(_next,${sw},_ss(_next,15,_ins+1))))))
 )))))))`.replace(/\n\s*/g,"")
-  return f
+  let i=f.indexOf("REDUCE(_seed"),j=i,d=0,q=0
+  for(;j<f.length;j++){if(f[j]==='"')q=!q;else if(!q&&f[j]==="(")d++;else if(!q&&f[j]===")"&&!--d)break}
+  let r=f.slice(i,j+1)
+  return f.slice(0,i)+`IF(_sp(_seed,1)=_pulse,_seed,_ss(${r},1,_pulse))`+f.slice(j+1)
 }
 
 if(typeof process!=="undefined"&&process.argv[1]===fileURLToPath(import.meta.url)){

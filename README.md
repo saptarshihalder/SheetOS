@@ -46,9 +46,9 @@ Open `DOOM` and:
 
 1. set `RUN` to `1`;
 2. choose `ENTER`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `CTRL`, `SPACE`, or another key;
-3. increment `PULSE` by one.
+3. increment `PULSE` repeatedly.
 
-One pulse queues `keydown -> wasmdoom_tick -> keyup`. The WVM executes 384 micro-operations per circular iteration. It is intentionally, spectacularly slow.
+Each pulse commits one 384-micro-operation quantum, preserving the live PC, call stack, locals and RAM overlay. Keep stepping until the queued `keydown -> wasmdoom_tick -> keyup` sequence finishes and `FRAMES` advances. It is intentionally, spectacularly slow.
 
 Use **File -> Settings -> Calculation**, turn iterative calculation on, set maximum iterations to `10`, and threshold to `0.0001`.
 
