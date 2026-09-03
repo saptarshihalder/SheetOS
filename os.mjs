@@ -158,7 +158,7 @@ export class OS extends K{
     if(n<0&&flags&O.creat)n=this.fs.mk(sp,"f",mode,p.uid,p.gid,p.cwd);if(n<0)return n;let q=this.fs.i[n],wr=(flags&3)!==O.rd;if(!this.ok(p,q,wr))return E.access;if(q.type==="d"&&wr)return E.isdir;if(flags&O.trunc&&wr)this.fs.trunc(n)
     let kind=q.type==="c"?"dev":"file",oi=this.oa({kind,ino:n,dev:this.dev[n],off:flags&O.append?q.size:0,flags,ref:1});if(oi<0)return oi;return this.putfd(p,oi)}
   putfd(p,oi,at=-1){let n=at<0?p.fd.indexOf(-1):at;if(n<0||n>=p.fd.length){if(this.o[oi]&&!--this.o[oi].ref)this.o[oi]=null;return E.mfile}if(p.fd[n]>=0)this.close(p,n);p.fd[n]=oi;return n}
-  close(p,n){let i=p.fd[n],q=this.o[i];if(i<0||!q)return E.badf;p.fd[n]=-1;if(!--q.ref)this.o[i]=null;return 0}
+  close(p,n){let i=p.fd[n],q=this.o[i];if(i<0||!q)return E.badf;p.fd[n]=-1;if(!--q.ref){if(q.kind==="pipe"){let x=this.pi[q.pipe];if(x){if(q.end==="r")x.nr--;else x.nw--;this.pwake(x)}}this.o[i]=null}return 0}
   closeAll(p){for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0)this.close(p,n)}
   pv(p,path){if(path==="/proc/cpuinfo")return "processor\t: 0\nmodel name\t: Google Sheets Virtual Processor\narchitecture\t: sheets32\nclock\t\t: 0.0008 MHz\nbogomips\t: absolutely not\n";if(path==="/proc/meminfo")return `MemTotal:       ${NP*PG} bytes\nMemFree:        ${this.free.length*PG} bytes\nProcesses:      ${this.p.filter(Boolean).length}\nSpreadsheetCells: 42069\n`;if(path==="/proc/uptime")return `${this.tick} ${this.p.reduce((n,x)=>n+(x?.cpu||0),0)}\n`;if(path==="/proc/self/status")return `Name:\t${p.name}\nPid:\t${p.pid}\nUid:\t${p.uid}\nState:\t${Object.keys(S).find(x=>S[x]===p.state)}\n`;return null}
   read(p,n,len=4096){let q=this.fd(p,n);if(!q)return E.badf;if((q.flags&3)===O.wr)return E.badf;let v
@@ -176,6 +176,13 @@ export class OS extends K{
   rename(p,a,b){let d=this.fs.resolve(a,p.cwd,1);if(d<0||!this.ok(p,this.fs.i[d],1))return E.access;return this.fs.rename(a,b,p.cwd)}
   chdir(p,path){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return n;if(q.type!=="d")return E.notdir;if(!this.ok(p,q))return E.access;p.cwd=n;return 0}
   getcwd(p){let find=(n,at=1,path="/")=>{if(n===at)return path;for(const [nm,x] of Object.entries(this.fs.i[at]?.dir||{}))if(nm!=="."&&nm!==".."){if(x===n)return path+(path==="/"?"":"/")+nm;if(this.fs.i[x]?.type==="d"){let z=find(n,x,path+(path==="/"?"":"/")+nm);if(z)return z}}return ""};return find(p.cwd)||"/"}
+  pipe(p){let id=this.pi.findIndex(x=>!x);if(id<0)return E.nospc;let x={b:[],cap:256,nr:1,nw:1,wait:[]};this.pi[id]=x;let ri=this.oa({kind:"pipe",pipe:id,end:"r",off:0,flags:O.rd,ref:1}),wi=this.oa({kind:"pipe",pipe:id,end:"w",off:0,flags:O.wr,ref:1});if(ri<0||wi<0)return E.mfile;let r=this.putfd(p,ri),w=this.putfd(p,wi);if(r<0||w<0)return E.mfile;return [r,w]}
+  pwake(x){for(const id of x.wait.splice(0)){let p=this.get(id);if(p?.state===S.io)p.state=S.ready}}
+  pblock(p,x){if(!x.wait.includes(p.pid))x.wait.push(p.pid);p.state=S.io;if(p.pid===this.cur)this.sched()}
+  pr(p,id,len){let x=this.pi[id];if(!x)return E.badf;if(!x.b.length){if(!x.nw)return new Uint8Array();this.pblock(p,x);return E.again}let v=Uint8Array.from(x.b.splice(0,len));this.pwake(x);return v}
+  pw(p,id,v){let x=this.pi[id];if(!x)return E.badf;if(!x.nr){p.sig|=1<<SIG.pipe;return E.pipe}let n=Math.min(v.length,x.cap-x.b.length);if(!n){this.pblock(p,x);return E.again}x.b.push(...v.slice(0,n));this.pwake(x);return n}
+  dup2(p,a,b){let i=p.fd[a];if(i<0||!this.o[i])return E.badf;if(a===b)return b;if(p.fd[b]>=0)this.close(p,b);p.fd[b]=i;this.o[i].ref++;return b}
+  feed(s){this.tty.in.push(...String(s));for(const p of this.p)if(p?.state===S.io)p.state=S.ready;return this.tty.in.length}
   install(path,prog){let n=this.fs.resolve(path);if(n<0)n=this.fs.mk(path,"f",0o755);this.exe[n]=prog;return n}
   fork(p){let id=this.spawn(p.name,p.prog,p.uid,p.pid);if(id<0)return id;let c=this.get(id);for(const z of Object.values(c.pt))this.drop(z.f);c.pt={};for(const [v,z] of Object.entries(p.pt)){z.cow=1;this.frames[z.f].n++;c.pt[v]={...z,cow:1}}c.pc=p.pc;c.sp=p.sp;c.r=[...p.r];c.r[0]=0;c.cwd=p.cwd;c.gid=p.gid;c.pgid=p.pgid;c.args=[...p.args];c.env=[...p.env];for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0){c.fd[n]=p.fd[n];this.o[p.fd[n]].ref++}p.r[0]=id;return id}
   execve(p,path,args=[],env=p.env){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n],prog=this.exe[n];if(!q)return E.noent;if(!this.ok(p,q)||!(q.mode&0o111))return E.access;if(!prog)return E.noexec??E.inval;for(const z of Object.values(p.pt))this.drop(z.f);p.pt={};for(let v=0;v<4;v++)this.map(p,v);p.name=this.base?.(path)||path.split("/").at(-1);p.prog=prog;p.pc=0;p.sp=0xfffc;p.r=Array(R).fill(0);p.r[0]=args.length;p.args=[...args];p.env=[...env];p.sig=0;p.phase=0;if(p.pid===this.cur)this.load(p);return 0}
@@ -198,4 +205,9 @@ export function proc2Tests(){
   let k=new OS();k.boot();let p=k.get(1),fd=k.open(p,"/tmp/cow",O.creat|O.rw);k.write(p,fd,"x");let id=k.fork(p),c=k.get(id);assert.equal(c.fd[fd],p.fd[fd]);assert.equal(k.o[p.fd[fd]].ref,2)
   let pf=p.pt[0].f,cf=c.pt[0].f;k.mem(p,4,8,1);assert.notEqual(p.pt[0].f,cf);assert.equal(k.mem(c,4),0);assert.equal(k.mem(p,4),8)
   let x=k.install("/bin/x",[[I.li,2,9],[I.jmp,1]]);assert(x>0);assert.equal(k.execve(c,"/bin/x",["x"]),0);assert.equal(c.pc,0);k.exit(c,7);assert.deepEqual(k.waitpid(p,id),{pid:id,status:7});assert(k.mmap(p,600)>0);return 11
+}
+
+export function pipeTests(){
+  let k=new OS();k.boot();let p=k.get(1),[r,w]=k.pipe(p);assert.equal(k.write(p,w,"abc"),3);assert.equal(td.decode(k.read(p,r,2)),"ab");assert.equal(td.decode(k.read(p,r,2)),"c");assert.equal(k.dup2(p,w,9),9);assert.equal(k.o[p.fd[w]].ref,2);k.close(p,w);k.close(p,9);assert.equal(k.read(p,r,2).length,0)
+  let [r2,w2]=k.pipe(p),q=k.pi[k.fd(p,w2).pipe];q.b=Array(q.cap).fill(1);assert.equal(k.write(p,w2,"x"),E.again);assert.equal(p.state,S.io);k.close(p,r2);assert.equal(k.write(p,w2,"x"),E.pipe);assert(p.sig&(1<<SIG.pipe));k.feed("ok");return 12
 }
