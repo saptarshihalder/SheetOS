@@ -147,3 +147,38 @@ export function fsTests(){
   f.crash("bad",()=>f.i[n].mode=0);assert.equal(f.recover(),1);assert.equal(f.i[n].mode,0o644);assert.deepEqual(f.fsck(),[])
   return 10
 }
+
+export class OS extends K{
+  constructor(){super();this.fs=new F();this.o=Array(NO).fill(null);this.pi=Array(NPIPE).fill(null);this.tty={in:[],out:""};this.rnd=0x51ee7;this.dev={};for(const n of ["console","null","zero","random"]){let i=this.fs.mk("/dev/"+n,"c",0o666);this.dev[i]=n}this.fs.mkdir("/home/user",0o755,1000,1000);this.fs.mkdir("/etc");this.fs.mkdir("/tmp",0o777);let i=this.fs.mk("/etc/passwd");this.fs.write(i,0,"root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh\n")}
+  boot(){let id=super.boot(),p=this.get(id);if(p.fd[0]<0){p.cwd=1;for(let x=0;x<3;x++)p.fd[x]=this.oa({kind:"dev",dev:"console",off:0,flags:x?O.wr:O.rd,ref:1})}return id}
+  oa(q){let n=this.o.indexOf(null);if(n<0)return E.mfile;this.o[n]=q;return n}
+  fd(p,n){let x=p.fd[n];return x>=0?this.o[x]:null}
+  ok(p,q,w=0){if(!q||p.uid===0)return !!q;let m=q.mode>>(p.uid===q.uid?6:p.gid===q.gid?3:0);return !!(m&(w?2:4))}
+  open(p,path,flags=O.rd,mode=0o644){let sp=String(path);if(sp.startsWith("/proc/")){let oi=this.oa({kind:"proc",path:sp,off:0,flags,ref:1});if(oi<0)return oi;return this.putfd(p,oi)}let n=this.fs.resolve(sp,p.cwd)
+    if(n<0&&flags&O.creat)n=this.fs.mk(sp,"f",mode,p.uid,p.gid,p.cwd);if(n<0)return n;let q=this.fs.i[n],wr=(flags&3)!==O.rd;if(!this.ok(p,q,wr))return E.access;if(q.type==="d"&&wr)return E.isdir;if(flags&O.trunc&&wr)this.fs.trunc(n)
+    let kind=q.type==="c"?"dev":"file",oi=this.oa({kind,ino:n,dev:this.dev[n],off:flags&O.append?q.size:0,flags,ref:1});if(oi<0)return oi;return this.putfd(p,oi)}
+  putfd(p,oi,at=-1){let n=at<0?p.fd.indexOf(-1):at;if(n<0||n>=p.fd.length){if(this.o[oi]&&!--this.o[oi].ref)this.o[oi]=null;return E.mfile}if(p.fd[n]>=0)this.close(p,n);p.fd[n]=oi;return n}
+  close(p,n){let i=p.fd[n],q=this.o[i];if(i<0||!q)return E.badf;p.fd[n]=-1;if(!--q.ref)this.o[i]=null;return 0}
+  closeAll(p){for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0)this.close(p,n)}
+  pv(p,path){if(path==="/proc/cpuinfo")return "processor\t: 0\nmodel name\t: Google Sheets Virtual Processor\narchitecture\t: sheets32\nclock\t\t: 0.0008 MHz\nbogomips\t: absolutely not\n";if(path==="/proc/meminfo")return `MemTotal:       ${NP*PG} bytes\nMemFree:        ${this.free.length*PG} bytes\nProcesses:      ${this.p.filter(Boolean).length}\nSpreadsheetCells: 42069\n`;if(path==="/proc/uptime")return `${this.tick} ${this.p.reduce((n,x)=>n+(x?.cpu||0),0)}\n`;if(path==="/proc/self/status")return `Name:\t${p.name}\nPid:\t${p.pid}\nUid:\t${p.uid}\nState:\t${Object.keys(S).find(x=>S[x]===p.state)}\n`;return null}
+  read(p,n,len=4096){let q=this.fd(p,n);if(!q)return E.badf;if((q.flags&3)===O.wr)return E.badf;let v
+    if(q.kind==="proc"){let x=this.pv(p,q.path);if(x==null)return E.noent;v=te.encode(x).slice(q.off,q.off+len)}
+    else if(q.kind==="dev"){if(q.dev==="null")v=new Uint8Array();else if(q.dev==="zero")v=new Uint8Array(len);else if(q.dev==="console")v=te.encode(this.tty.in.splice(0,len).join(""));else {v=new Uint8Array(len);for(let i=0;i<len;i++){this.rnd=(Math.imul(this.rnd,1103515245)+12345)>>>0;v[i]=this.rnd>>>24}}}
+    else if(q.kind==="pipe")return this.pr(p,q.pipe,len,q.end)
+    else v=this.fs.read(q.ino,q.off,len);if(typeof v==="number")return v;q.off+=v.length;return v}
+  write(p,n,data){let q=this.fd(p,n);if(!q)return E.badf;if((q.flags&3)===O.rd)return E.badf;let v=typeof data==="string"?te.encode(data):Uint8Array.from(data)
+    if(q.kind==="dev"){if(q.dev==="console")this.tty.out+=td.decode(v);return v.length}if(q.kind==="pipe")return this.pw(p,q.pipe,v,q.end);if(q.kind!=="file")return E.badf;if(q.flags&O.append)q.off=this.fs.i[q.ino].size;let z=this.fs.write(q.ino,q.off,v);if(z>=0)q.off+=z;return z}
+  lseek(p,n,off,wh=0){let q=this.fd(p,n);if(!q||q.kind!=="file")return E.badf;let b=wh===0?0:wh===1?q.off:this.fs.i[q.ino].size,nx=b+off;if(nx<0)return E.inval;q.off=nx;return nx}
+  fstat(p,n){let q=this.fd(p,n);return !q?E.badf:q.ino?this.fs.stat(q.ino):{type:q.kind,mode:0o666,size:0}}
+  getdents(p,path="."){return this.fs.list(path,p.cwd)}
+  mkdir(p,path,mode=0o755){let d=this.fs.resolve(path,p.cwd,1);if(d<0)return d;if(!this.ok(p,this.fs.i[d],1))return E.access;return this.fs.mkdir(path,mode,p.uid,p.gid,p.cwd)}
+  unlink(p,path){let d=this.fs.resolve(path,p.cwd,1);if(d<0||!this.ok(p,this.fs.i[d],1))return E.access;return this.fs.unlink(path,p.cwd)}
+  rename(p,a,b){let d=this.fs.resolve(a,p.cwd,1);if(d<0||!this.ok(p,this.fs.i[d],1))return E.access;return this.fs.rename(a,b,p.cwd)}
+  chdir(p,path){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return n;if(q.type!=="d")return E.notdir;if(!this.ok(p,q))return E.access;p.cwd=n;return 0}
+  getcwd(p){let find=(n,at=1,path="/")=>{if(n===at)return path;for(const [nm,x] of Object.entries(this.fs.i[at]?.dir||{}))if(nm!=="."&&nm!==".."){if(x===n)return path+(path==="/"?"":"/")+nm;if(this.fs.i[x]?.type==="d"){let z=find(n,x,path+(path==="/"?"":"/")+nm);if(z)return z}}return ""};return find(p.cwd)||"/"}
+}
+
+export function vfsTests(){
+  let k=new OS();k.boot();let p=k.get(1),fd=k.open(p,"/tmp/a",O.creat|O.rw);assert(fd>=0);assert.equal(k.write(p,fd,"abc"),3);assert.equal(k.lseek(p,fd,0),0);assert.equal(td.decode(k.read(p,fd,9)),"abc");assert.equal(k.close(p,fd),0)
+  assert.equal(k.chdir(p,"/home/user"),0);assert.equal(k.getcwd(p),"/home/user");let z=k.open(p,"/proc/cpuinfo");assert(td.decode(k.read(p,z)).includes("sheets32"));let d=k.open(p,"/dev/zero");assert.deepEqual([...k.read(p,d,3)],[0,0,0]);return 10
+}
