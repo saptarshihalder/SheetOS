@@ -149,7 +149,7 @@ export function fsTests(){
 }
 
 export class OS extends K{
-  constructor(){super();this.fs=new F();this.o=Array(NO).fill(null);this.pi=Array(NPIPE).fill(null);this.tty={in:[],out:""};this.rnd=0x51ee7;this.dev={};for(const n of ["console","null","zero","random"]){let i=this.fs.mk("/dev/"+n,"c",0o666);this.dev[i]=n}this.fs.mkdir("/home/user",0o755,1000,1000);this.fs.mkdir("/etc");this.fs.mkdir("/tmp",0o777);let i=this.fs.mk("/etc/passwd");this.fs.write(i,0,"root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh\n")}
+  constructor(){super();this.fs=new F();this.o=Array(NO).fill(null);this.pi=Array(NPIPE).fill(null);this.tty={in:[],out:""};this.rnd=0x51ee7;this.dev={};this.exe={};for(const n of ["console","null","zero","random"]){let i=this.fs.mk("/dev/"+n,"c",0o666);this.dev[i]=n}this.fs.mkdir("/home/user",0o755,1000,1000);this.fs.mkdir("/etc");this.fs.mkdir("/tmp",0o777);let i=this.fs.mk("/etc/passwd");this.fs.write(i,0,"root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh\n")}
   boot(){let id=super.boot(),p=this.get(id);if(p.fd[0]<0){p.cwd=1;for(let x=0;x<3;x++)p.fd[x]=this.oa({kind:"dev",dev:"console",off:0,flags:x?O.wr:O.rd,ref:1})}return id}
   oa(q){let n=this.o.indexOf(null);if(n<0)return E.mfile;this.o[n]=q;return n}
   fd(p,n){let x=p.fd[n];return x>=0?this.o[x]:null}
@@ -176,9 +176,26 @@ export class OS extends K{
   rename(p,a,b){let d=this.fs.resolve(a,p.cwd,1);if(d<0||!this.ok(p,this.fs.i[d],1))return E.access;return this.fs.rename(a,b,p.cwd)}
   chdir(p,path){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return n;if(q.type!=="d")return E.notdir;if(!this.ok(p,q))return E.access;p.cwd=n;return 0}
   getcwd(p){let find=(n,at=1,path="/")=>{if(n===at)return path;for(const [nm,x] of Object.entries(this.fs.i[at]?.dir||{}))if(nm!=="."&&nm!==".."){if(x===n)return path+(path==="/"?"":"/")+nm;if(this.fs.i[x]?.type==="d"){let z=find(n,x,path+(path==="/"?"":"/")+nm);if(z)return z}}return ""};return find(p.cwd)||"/"}
+  install(path,prog){let n=this.fs.resolve(path);if(n<0)n=this.fs.mk(path,"f",0o755);this.exe[n]=prog;return n}
+  fork(p){let id=this.spawn(p.name,p.prog,p.uid,p.pid);if(id<0)return id;let c=this.get(id);for(const z of Object.values(c.pt))this.drop(z.f);c.pt={};for(const [v,z] of Object.entries(p.pt)){z.cow=1;this.frames[z.f].n++;c.pt[v]={...z,cow:1}}c.pc=p.pc;c.sp=p.sp;c.r=[...p.r];c.r[0]=0;c.cwd=p.cwd;c.gid=p.gid;c.pgid=p.pgid;c.args=[...p.args];c.env=[...p.env];for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0){c.fd[n]=p.fd[n];this.o[p.fd[n]].ref++}p.r[0]=id;return id}
+  execve(p,path,args=[],env=p.env){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n],prog=this.exe[n];if(!q)return E.noent;if(!this.ok(p,q)||!(q.mode&0o111))return E.access;if(!prog)return E.noexec??E.inval;for(const z of Object.values(p.pt))this.drop(z.f);p.pt={};for(let v=0;v<4;v++)this.map(p,v);p.name=this.base?.(path)||path.split("/").at(-1);p.prog=prog;p.pc=0;p.sp=0xfffc;p.r=Array(R).fill(0);p.r[0]=args.length;p.args=[...args];p.env=[...env];p.sig=0;p.phase=0;if(p.pid===this.cur)this.load(p);return 0}
+  exit(p,code=0){p.exit=code&255;p.state=S.zombie;this.closeAll(p);let par=this.get(p.ppid);if(par){par.sig|=1<<SIG.child;if(par.state===S.io){par.state=S.ready;par.wake=0}}for(const c of this.p)if(c?.ppid===p.pid)c.ppid=1;if(p.pid===this.cur)this.sched();return 0}
+  waitpid(p,pid=-1,nohang=0){let kids=this.p.filter(x=>x?.ppid===p.pid&&(pid<0||x.pid===pid));if(!kids.length)return E.child??E.srch;let z=kids.find(x=>x.state===S.zombie);if(z){let v={pid:z.pid,status:z.exit};for(const q of Object.values(z.pt))this.drop(q.f);let at=this.p.indexOf(z);this.p[at]=null;p.kids=p.kids.filter(x=>x!==z.pid);return v}if(nohang)return {pid:0,status:0};p.state=S.io;p.wake=-pid;if(p.pid===this.cur)this.sched();return E.again}
+  mmap(p,len,perm=7){let pages=Math.ceil(Math.max(1,len)/PG),v=16;while(Array.from({length:pages},(_,i)=>p.pt[v+i]).some(Boolean))v++;for(let i=0;i<pages;i++)if(this.map(p,v+i,perm)<0)return E.nomem;return v*PG}
+  brk(p,addr){let old=p.brk||1024;if(!addr)return old;for(let v=Math.ceil(old/PG);v<Math.ceil(addr/PG);v++)if(!p.pt[v]&&this.map(p,v)<0)return E.nomem;p.brk=addr;return addr}
+  cstr(p,a){let z=[];for(let n=0;n<4096;n++){let x=this.mem(p,a+n);if(x<0||!x)break;z.push(x)}return td.decode(Uint8Array.from(z))}
+  buf(p,a,n){let z=[];for(let i=0;i<n;i++){let x=this.mem(p,a+i);if(x<0)return x;z.push(x)}return Uint8Array.from(z)}
+  put(p,a,v){for(let i=0;i<v.length;i++){let x=this.mem(p,a+i,v[i],1);if(x<0)return x}return v.length}
+  sys(p){let [n,a,b,c]=p.r,v=E.nosys;if(n===0){v=this.read(p,a,c);if(v instanceof Uint8Array)v=this.put(p,b,v)}else if(n===1){let q=this.buf(p,b,c);v=typeof q==="number"?q:this.write(p,a,q)}else if(n===2)v=this.open(p,this.cstr(p,a),b,c);else if(n===3)v=this.close(p,a);else if(n===4)v=this.fstat(p,a);else if(n===5)v=this.getdents(p,this.cstr(p,a));else if(n===6)v=this.fork(p);else if(n===7)v=this.execve(p,this.cstr(p,a),p.args);else if(n===8)v=this.waitpid(p,a,b);else if(n===9)v=this.exit(p,a);else if(n===10)v=p.pid;else if(n===11)v=this.pipe(p);else if(n===12)v=this.dup2(p,a,b);else if(n===13)v=this.sleep(p,a);else if(n===14)v=this.brk(p,a);else if(n===15)v=this.mmap(p,a,b);else if(n===16)v=this.kill(a,b);else if(n===17)v=this.chdir(p,this.cstr(p,a));else if(n===18)v=this.getcwd(p);p.r[0]=typeof v==="number"?v:v?.pid??0;p.last=v;return v}
 }
 
 export function vfsTests(){
   let k=new OS();k.boot();let p=k.get(1),fd=k.open(p,"/tmp/a",O.creat|O.rw);assert(fd>=0);assert.equal(k.write(p,fd,"abc"),3);assert.equal(k.lseek(p,fd,0),0);assert.equal(td.decode(k.read(p,fd,9)),"abc");assert.equal(k.close(p,fd),0)
   assert.equal(k.chdir(p,"/home/user"),0);assert.equal(k.getcwd(p),"/home/user");let z=k.open(p,"/proc/cpuinfo");assert(td.decode(k.read(p,z)).includes("sheets32"));let d=k.open(p,"/dev/zero");assert.deepEqual([...k.read(p,d,3)],[0,0,0]);return 10
+}
+
+export function proc2Tests(){
+  let k=new OS();k.boot();let p=k.get(1),fd=k.open(p,"/tmp/cow",O.creat|O.rw);k.write(p,fd,"x");let id=k.fork(p),c=k.get(id);assert.equal(c.fd[fd],p.fd[fd]);assert.equal(k.o[p.fd[fd]].ref,2)
+  let pf=p.pt[0].f,cf=c.pt[0].f;k.mem(p,4,8,1);assert.notEqual(p.pt[0].f,cf);assert.equal(k.mem(c,4),0);assert.equal(k.mem(p,4),8)
+  let x=k.install("/bin/x",[[I.li,2,9],[I.jmp,1]]);assert(x>0);assert.equal(k.execve(c,"/bin/x",["x"]),0);assert.equal(c.pc,0);k.exit(c,7);assert.deepEqual(k.waitpid(p,id),{pid:id,status:7});assert(k.mmap(p,600)>0);return 11
 }
