@@ -81,7 +81,7 @@ export function cpuTests(){
   return 7
 }
 
-const ps=(pid,name,uid=0)=>({pid,ppid:0,pgid:pid,uid,gid:uid,name,state:S.ready,pc:0,sp:0xfffc,r:Array(R).fill(0),pt:{},cwd:1,fd:Array(16).fill(-1),sig:0,mask:0,exit:0,cpu:0,wake:0,prog:[],args:[],env:["PATH=/bin","HOME=/"],phase:0,kids:[]})
+const ps=(pid,name,uid=0)=>({pid,ppid:0,pgid:pid,uid,gid:uid,name,state:S.ready,pc:0,sp:0xfffc,r:Array(R).fill(0),pt:{},cwd:1,fd:Array(16).fill(-1),sig:0,mask:0,handlers:{},umask:0o022,exit:0,cpu:0,wake:0,prog:[],args:[],env:["PATH=/bin","HOME=/"],phase:0,kids:[]})
 
 export class K{
   constructor(){this.cpu=new Cpu();this.cpu.quantum=8;this.bus=new Bus();this.tick=0;this.next=1;this.cur=0;this.p=Array(N).fill(null);this.frames=Array(NP).fill(null);this.free=Array.from({length:NP},(_,i)=>i).reverse();this.rom=new Map();this.log=[];this.dead=0}
@@ -100,8 +100,8 @@ export class K{
   sched(){let a=this.get(this.cur);if(a?.state===S.run){this.save();a.state=S.ready}let n=this.pick();if(n)this.load(n);else this.cur=0;return this.cur}
   wake(){for(const p of this.p)if(p?.state===S.sleep&&p.wake<=this.tick){p.state=S.ready;p.wake=0}}
   sleep(pid,n){let p=this.get(pid);if(!p)return E.srch;p.state=S.sleep;p.wake=this.tick+Math.max(1,n);if(pid===this.cur)this.sched();return 0}
-  kill(pid,sig=SIG.term){let p=this.get(pid);if(!p)return E.srch;if(p.pid===1&&sig===SIG.kill)return E.perm;p.sig|=1<<sig;if(sig===SIG.kill||sig===SIG.term){p.state=S.zombie;p.exit=128+sig;this.closeAll?.(p);if(pid===this.cur)this.sched()}if(sig===SIG.stop)p.state=S.sleep;if(sig===SIG.cont&&p.state===S.sleep)p.state=S.ready;return 0}
-  clock(){this.tick++;this.wake();if(!this.cur)this.sched();let p=this.get(this.cur);if(!p)return 0;let ins=p.prog[p.pc]||[I.sys];this.cpu.step(p.prog);p.cpu++;if(this.cpu.cause===64){this.cpu.cause=0;this.sched()}else if(this.cpu.cause===32){this.save();this.sys?.(p);if(p.state===S.run){this.cpu.pc=this.cpu.ret;this.cpu.mode=1}}else if(this.cpu.cause){let c=this.cpu.cause;this.cpu.cause=0;this.kill(p.pid,c===13?SIG.kill:SIG.term);this.log.push(`fault pid ${p.pid} cause ${c}`)}return p.pid}
+  kill(pid,sig=SIG.term){let p=this.get(pid);if(!p)return E.srch;if(p.pid===1&&sig===SIG.kill)return E.perm;p.sig|=1<<sig;if(sig===SIG.kill){if(this.exit)this.exit(p,128+sig);else {p.state=S.zombie;p.exit=128+sig}}if(sig===SIG.stop)p.state=S.sleep;if(sig===SIG.cont&&p.state===S.sleep)p.state=S.ready;if(p.state===S.io&&sig!==SIG.stop)p.state=S.ready;return 0}
+  clock(){this.tick++;this.wake();if(!this.cur)this.sched();let p=this.get(this.cur);if(!p)return 0;this.sigstep?.(p);if(p.state!==S.run){this.sched();p=this.get(this.cur);if(!p)return 0}this.cpu.step(p.prog);p.cpu++;if(this.cpu.cause===64){this.cpu.cause=0;this.sched()}else if(this.cpu.cause===32){this.save();this.sys?.(p);if(p.state===S.run){this.cpu.pc=this.cpu.ret;this.cpu.mode=1}}else if(this.cpu.cause){let c=this.cpu.cause;this.cpu.cause=0;this.kill(p.pid,c===13?SIG.kill:SIG.term);this.log.push(`fault pid ${p.pid} cause ${c}`)}return p.pid}
   boot(){if(this.get(1))return 1;let id=this.spawn("init",[[I.nop],[I.jmp,0]],0,0);this.get(id).ppid=0;this.sched();return id}
 }
 
@@ -183,6 +183,12 @@ export class OS extends K{
   pw(p,id,v){let x=this.pi[id];if(!x)return E.badf;if(!x.nr){p.sig|=1<<SIG.pipe;return E.pipe}let n=Math.min(v.length,x.cap-x.b.length);if(!n){this.pblock(p,x);return E.again}x.b.push(...v.slice(0,n));this.pwake(x);return n}
   dup2(p,a,b){let i=p.fd[a];if(i<0||!this.o[i])return E.badf;if(a===b)return b;if(p.fd[b]>=0)this.close(p,b);p.fd[b]=i;this.o[i].ref++;return b}
   feed(s){this.tty.in.push(...String(s));for(const p of this.p)if(p?.state===S.io)p.state=S.ready;return this.tty.in.length}
+  signal(p,n,fn){if(n===SIG.kill||n===SIG.stop)return E.inval;let old=p.handlers[n]??0;p.handlers[n]=fn;return old}
+  sigstep(p){let bits=p.sig&~p.mask;if(!bits)return 0;let n=0;while(n<32&&!(bits&(1<<n)))n++;p.sig&=~(1<<n);let h=p.handlers[n];if(h===1||n===SIG.child||n===SIG.cont)return n;if(typeof h==="number"&&h>1){p.sp-=4;this.mem(p,p.sp,p.pc&255,1);p.r[0]=n;p.pc=h;if(p.pid===this.cur)this.load(p);return n}if(n===SIG.stop){p.state=S.sleep;return n}if([SIG.hup,SIG.int,SIG.pipe,SIG.term].includes(n))this.exit(p,128+n);return n}
+  setuid(p,uid,gid=uid){if(p.uid!==0&&uid!==p.uid)return E.perm;p.uid=uid;p.gid=gid;return 0}
+  login(p,name){let u={root:[0,0,"/"],user:[1000,1000,"/home/user"]}[name];if(!u)return E.access;this.setuid(p,u[0],u[1]);this.chdir(p,u[2]);p.env=[`USER=${name}`,`HOME=${u[2]}`,"PATH=/bin"];return 0}
+  chmod(p,path,mode){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;if(p.uid&&p.uid!==q.uid)return E.perm;q.mode=mode&0o7777;return 0}
+  chown(p,path,uid,gid=uid){if(p.uid)return E.perm;let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;q.uid=uid;q.gid=gid;return 0}
   install(path,prog){let n=this.fs.resolve(path);if(n<0)n=this.fs.mk(path,"f",0o755);this.exe[n]=prog;return n}
   fork(p){let id=this.spawn(p.name,p.prog,p.uid,p.pid);if(id<0)return id;let c=this.get(id);for(const z of Object.values(c.pt))this.drop(z.f);c.pt={};for(const [v,z] of Object.entries(p.pt)){z.cow=1;this.frames[z.f].n++;c.pt[v]={...z,cow:1}}c.pc=p.pc;c.sp=p.sp;c.r=[...p.r];c.r[0]=0;c.cwd=p.cwd;c.gid=p.gid;c.pgid=p.pgid;c.args=[...p.args];c.env=[...p.env];for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0){c.fd[n]=p.fd[n];this.o[p.fd[n]].ref++}p.r[0]=id;return id}
   execve(p,path,args=[],env=p.env){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n],prog=this.exe[n];if(!q)return E.noent;if(!this.ok(p,q)||!(q.mode&0o111))return E.access;if(!prog)return E.noexec??E.inval;for(const z of Object.values(p.pt))this.drop(z.f);p.pt={};for(let v=0;v<4;v++)this.map(p,v);p.name=this.base?.(path)||path.split("/").at(-1);p.prog=prog;p.pc=0;p.sp=0xfffc;p.r=Array(R).fill(0);p.r[0]=args.length;p.args=[...args];p.env=[...env];p.sig=0;p.phase=0;if(p.pid===this.cur)this.load(p);return 0}
@@ -210,4 +216,9 @@ export function proc2Tests(){
 export function pipeTests(){
   let k=new OS();k.boot();let p=k.get(1),[r,w]=k.pipe(p);assert.equal(k.write(p,w,"abc"),3);assert.equal(td.decode(k.read(p,r,2)),"ab");assert.equal(td.decode(k.read(p,r,2)),"c");assert.equal(k.dup2(p,w,9),9);assert.equal(k.o[p.fd[w]].ref,2);k.close(p,w);k.close(p,9);assert.equal(k.read(p,r,2).length,0)
   let [r2,w2]=k.pipe(p),q=k.pi[k.fd(p,w2).pipe];q.b=Array(q.cap).fill(1);assert.equal(k.write(p,w2,"x"),E.again);assert.equal(p.state,S.io);k.close(p,r2);assert.equal(k.write(p,w2,"x"),E.pipe);assert(p.sig&(1<<SIG.pipe));k.feed("ok");return 12
+}
+
+export function secTests(){
+  let k=new OS();k.boot();let p=k.get(1),n=k.fs.mk("/tmp/root","f",0o600);assert.equal(k.login(p,"user"),0);assert.equal(p.uid,1000);assert.equal(k.open(p,"/tmp/root"),E.access);assert.equal(k.chmod(p,"/tmp/root",0o644),E.perm)
+  let id=k.spawn("sig",[[I.nop],[I.jmp,0]],1000,p.pid),q=k.get(id);k.signal(q,SIG.term,9);k.kill(id,SIG.term);k.cur=id;k.load(q);k.sigstep(q);assert.equal(q.pc,9);assert.equal(q.r[0],SIG.term);assert.equal(k.kill(999),E.srch);return 9
 }
