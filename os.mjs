@@ -5,6 +5,7 @@ export const S={free:0,ready:1,run:2,sleep:3,io:4,zombie:5}
 export const E={ok:0,perm:-1,noent:-2,srch:-3,intr:-4,io:-5,badf:-9,again:-11,nomem:-12,access:-13,fault:-14,busy:-16,exist:-17,nodev:-19,notdir:-20,isdir:-21,inval:-22,mfile:-24,nospc:-28,pipe:-32,range:-34,nosys:-38}
 export const SIG={hup:1,int:2,kill:9,pipe:13,term:15,child:17,stop:19,cont:18}
 export const O={rd:0,wr:1,rw:2,creat:64,trunc:512,append:1024}
+export const WHY={quantum:1,syscall:2,fault:3,exit:4,block:5}
 
 const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
 const dec=x=>JSON.parse(Buffer.from(x,"base64url").toString())
@@ -189,8 +190,10 @@ export class OS extends K{
   login(p,name){let u={root:[0,0,"/"],user:[1000,1000,"/home/user"]}[name];if(!u)return E.access;this.setuid(p,u[0],u[1]);this.chdir(p,u[2]);p.env=[`USER=${name}`,`HOME=${u[2]}`,"PATH=/bin"];return 0}
   chmod(p,path,mode){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;if(p.uid&&p.uid!==q.uid)return E.perm;q.mode=mode&0o7777;return 0}
   chown(p,path,uid,gid=uid){if(p.uid)return E.perm;let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;q.uid=uid;q.gid=gid;return 0}
+  wasm(p,name="doom"){p.wasm={magic:"SXE1",name,abi:1,entry:"_start",ops:0,frames:0,reason:WHY.quantum,fault:"",input:0};p.task="@wasm";p.name=name;return 0}
+  wstep(p){let w=p.wasm;if(!w||w.magic!=="SXE1"){p.wasm={fault:"bad executable",reason:WHY.fault};this.exit(p,126);return}w.ops+=384;w.frames=Math.floor(w.ops/12288);w.reason=WHY.quantum;p.pc=(p.pc+384)>>>0;if(w.call){let [n,...a]=w.call,old=[...p.r];p.r=[n,...a,...Array(R).fill(0)].slice(0,R);let v=this.sys(p);p.r=old;p.r[0]=typeof v==="number"?v:0;w.call=null;w.reason=p.state===S.io?WHY.block:WHY.syscall}}
   kid(par,name,args){let id=this.spawn(name,[],par.uid,par.pid);if(id<0)return id;let p=this.get(id);p.gid=par.gid;p.cwd=par.cwd;p.env=[...par.env];p.args=args;p.task=name;for(let n=0;n<par.fd.length;n++)if(par.fd[n]>=0){p.fd[n]=par.fd[n];this.o[p.fd[n]].ref++}return p}
-  ustep(p){if(p.pending!=null){let n=this.write(p,1,p.pending);if(n===E.again)return;if(n<0){this.exit(p,1);return}p.pending=p.pending.slice(n);if(p.pending.length)return;this.exit(p,p.code||0);return}let fn=cmds[p.task];if(!fn){p.pending=te.encode(`${p.task}: not found\n`);p.code=127;return}let v=fn(this,p,p.args.slice(1));if(v===E.again||p.state!==S.run)return;if(typeof v==="number")v={code:v,out:""};if(typeof v==="string")v={code:0,out:v};p.code=v.code||0;p.pending=te.encode(v.out||"");if(!p.pending.length)this.exit(p,p.code)}
+  ustep(p){if(p.task==="@wasm"){this.wstep(p);return}if(p.pending!=null){let n=this.write(p,1,p.pending);if(n===E.again)return;if(n<0){this.exit(p,1);return}p.pending=p.pending.slice(n);if(p.pending.length)return;this.exit(p,p.code||0);return}let fn=cmds[p.task];if(!fn){p.pending=te.encode(`${p.task}: not found\n`);p.code=127;return}let v=fn(this,p,p.args.slice(1));if(v===E.again||p.state!==S.run)return;if(typeof v==="number")v={code:v,out:""};if(typeof v==="string")v={code:0,out:v};p.code=v.code||0;p.pending=te.encode(v.out||"");if(!p.pending.length)this.exit(p,p.code)}
   start(job,par){let pp=[],pipes=[];for(let n=0;n<job.c.length-1;n++)pipes.push(this.pipe(par));for(let n=0;n<job.c.length;n++){let c=job.c[n],p=this.kid(par,c.a[0],c.a);if(typeof p==="number")return p;if(n){this.close(p,0);this.dup2(p,pipes[n-1][0],0)}if(n<job.c.length-1){this.close(p,1);this.dup2(p,pipes[n][1],1)}for(const x of c.r){let fl=x.o==="<"?O.rd:O.creat|O.wr|(x.o===">>"?O.append:O.trunc),fd=this.open(p,x.p,fl);if(fd<0){p.pending=te.encode(`${x.p}: ${fd}\n`);p.code=1;continue}this.dup2(p,fd,x.o==="<"?0:1);this.close(p,fd)}for(let fd=3;fd<p.fd.length;fd++)if(p.fd[fd]>=0)this.close(p,fd);pp.push(p)}for(const z of pipes)for(const fd of z)this.close(par,fd);let j={id:this.jobs.length+1,pid:pp.map(x=>x.pid),line:job.raw,bg:job.bg};this.jobs.push(j);if(job.bg)return `[${j.id}] ${j.pid.at(-1)}\n`;for(let n=0;n<20000&&pp.some(x=>x.state!==S.zombie);n++)this.clock();for(const x of pp)if(x.state===S.zombie)this.waitpid(par,x.pid,1);return ""}
   shell(line,par=this.get(1)){let out="";for(const j of parse(line)){if(j.c.length===1&&j.c[0].a[0]==="cd"){let z=this.chdir(par,j.c[0].a[1]||par.env.find(x=>x.startsWith("HOME="))?.slice(5)||"/");if(z<0)out+=`cd: ${z}\n`;continue}if(j.c.length===1&&j.c[0].a[0]==="umask"){if(j.c[0].a[1])par.umask=parseInt(j.c[0].a[1],8);else out+=par.umask.toString(8).padStart(3,"0")+"\n";continue}out+=this.start(j,par)}return out}
   install(path,prog){let n=this.fs.resolve(path);if(n<0)n=this.fs.mk(path,"f",0o755);this.exe[n]=prog;return n}
@@ -242,6 +245,7 @@ export const cmds={
   fsck:k=>{let e=k.fs.fsck();return e.length?{code:1,out:e.join("\n")+"\n"}:"SFS clean\n"},
   dmesg:k=>k.log.join("\n")+(k.log.length?"\n":""),
   jobs:k=>k.jobs.map(x=>`[${x.id}] ${x.pid.join(",")} ${x.bg?"running":"done"} ${x.line}`).join("\n")+"\n",
+  doom:(k,p)=>{k.wasm(p,"doom");return E.again},
   help:()=>"help uname id whoami pwd ls cat echo printf touch mkdir rm cp mv chmod stat ps kill sleep grep sort wc head df free uptime fsck dmesg jobs doom\n"
 }
 
@@ -269,4 +273,8 @@ export function secTests(){
 export function shTests(){
   assert.deepEqual(lex(`echo "a b" | grep a > x &`),["echo","a b","|","grep","a",">","x","&"]);let q=parse("echo a; echo b | wc");assert.equal(q.length,2);assert.equal(q[1].c.length,2)
   let k=new OS();k.boot();let p=k.get(1),at=k.tty.out.length;k.shell("echo 'hello world' > /tmp/a");k.shell("cat /tmp/a | grep world | wc");let z=k.tty.out.slice(at);assert(z.includes("1 2 12"));k.shell("mkdir /tmp/d; cp /tmp/a /tmp/d/b");assert.equal(k.fs.text(k.fs.resolve("/tmp/d/b")),"hello world\n");assert.equal(k.shell("cd /tmp/d"),"");assert.equal(k.getcwd(p),"/tmp/d");return 10
+}
+
+export function wasmTests(){
+  let k=new OS();k.boot();let p=k.get(1),msg=k.shell("doom &");assert(msg.includes("[1]"));let d=k.p.find(x=>x?.name==="doom");assert(d&&d.state===S.ready);for(let n=0;n<40;n++)k.clock();assert(d.wasm.ops>0);assert.equal(d.wasm.magic,"SXE1");d.wasm.call=[10];k.cur=d.pid;k.load(d);k.wstep(d);assert.equal(d.r[0],d.pid);assert.equal(d.wasm.reason,WHY.syscall);return 8
 }
