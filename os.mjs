@@ -80,3 +80,35 @@ export function cpuTests(){
   c.pc=6;c.mode=1;c.x([I.sys]);assert.equal(c.cause,32);assert.equal(c.ret,7)
   return 7
 }
+
+const ps=(pid,name,uid=0)=>({pid,ppid:0,pgid:pid,uid,gid:uid,name,state:S.ready,pc:0,sp:0xfffc,r:Array(R).fill(0),pt:{},cwd:1,fd:Array(16).fill(-1),sig:0,mask:0,exit:0,cpu:0,wake:0,prog:[],args:[],env:["PATH=/bin","HOME=/"],phase:0,kids:[]})
+
+export class K{
+  constructor(){this.cpu=new Cpu();this.cpu.quantum=8;this.bus=new Bus();this.tick=0;this.next=1;this.cur=0;this.p=Array(N).fill(null);this.frames=Array(NP).fill(null);this.free=Array.from({length:NP},(_,i)=>i).reverse();this.rom=new Map();this.log=[];this.dead=0}
+  page(){let n=this.free.pop();if(n==null)return -1;this.frames[n]={n:1,b:new Uint8Array(PG)};return n}
+  drop(n){let f=this.frames[n];if(f&&!--f.n){this.frames[n]=null;this.free.push(n)}}
+  map(p,v,perm=7,f=-1){if(f<0)f=this.page();if(f<0)return E.nomem;p.pt[v]={f,perm,cow:0};return f}
+  mem(p,a,v,w=0){let q=p.pt[a>>>8];if(!q||!(q.perm&1)||w&&!(q.perm&2)||p.uid&&!(q.perm&4))return E.fault
+    if(w&&q.cow){let z=this.page();if(z<0)return E.nomem;this.frames[z].b.set(this.frames[q.f].b);this.drop(q.f);q={...q,f:z,cow:0,perm:q.perm|2};p.pt[a>>>8]=q}
+    if(v===undefined)return this.frames[q.f].b[a&255];this.frames[q.f].b[a&255]=v&255;return 0
+  }
+  spawn(name,prog=[],uid=0,parent=0){let slot=this.p.findIndex(x=>!x||x.state===S.free);if(slot<0)return E.again;let q=ps(this.next++,name,uid);q.ppid=parent;q.prog=prog;q.r[15]=q.sp;for(let v=0;v<4;v++)if(this.map(q,v)<0)return E.nomem;this.p[slot]=q;let par=this.get(parent);if(par)par.kids.push(q.pid);return q.pid}
+  get(pid){return this.p.find(x=>x?.pid===pid)}
+  save(){let p=this.get(this.cur);if(!p)return;p.pc=this.cpu.pc;p.sp=this.cpu.sp;p.r=[...this.cpu.r]}
+  load(p){this.cur=p.pid;p.state=S.run;this.cpu.pc=p.pc;this.cpu.sp=p.sp;this.cpu.r.set(p.r);this.cpu.mode=1;this.cpu.q=0;this.cpu.stop=0}
+  pick(){let live=this.p.filter(x=>x&&x.state===S.ready);if(!live.length)return null;let at=live.findIndex(x=>x.pid>this.cur);return live[at<0?0:at]}
+  sched(){let a=this.get(this.cur);if(a?.state===S.run){this.save();a.state=S.ready}let n=this.pick();if(n)this.load(n);else this.cur=0;return this.cur}
+  wake(){for(const p of this.p)if(p?.state===S.sleep&&p.wake<=this.tick){p.state=S.ready;p.wake=0}}
+  sleep(pid,n){let p=this.get(pid);if(!p)return E.srch;p.state=S.sleep;p.wake=this.tick+Math.max(1,n);if(pid===this.cur)this.sched();return 0}
+  kill(pid,sig=SIG.term){let p=this.get(pid);if(!p)return E.srch;if(p.pid===1&&sig===SIG.kill)return E.perm;p.sig|=1<<sig;if(sig===SIG.kill||sig===SIG.term){p.state=S.zombie;p.exit=128+sig;this.closeAll?.(p);if(pid===this.cur)this.sched()}if(sig===SIG.stop)p.state=S.sleep;if(sig===SIG.cont&&p.state===S.sleep)p.state=S.ready;return 0}
+  clock(){this.tick++;this.wake();if(!this.cur)this.sched();let p=this.get(this.cur);if(!p)return 0;let ins=p.prog[p.pc]||[I.sys];this.cpu.step(p.prog);p.cpu++;if(this.cpu.cause===64){this.cpu.cause=0;this.sched()}else if(this.cpu.cause===32){this.save();this.sys?.(p);if(p.state===S.run){this.cpu.pc=this.cpu.ret;this.cpu.mode=1}}else if(this.cpu.cause){let c=this.cpu.cause;this.cpu.cause=0;this.kill(p.pid,c===13?SIG.kill:SIG.term);this.log.push(`fault pid ${p.pid} cause ${c}`)}return p.pid}
+  boot(){if(this.get(1))return 1;let id=this.spawn("init",[[I.nop],[I.jmp,0]],0,0);this.get(id).ppid=0;this.sched();return id}
+}
+
+export function procTests(){
+  let k=new K();assert.equal(k.boot(),1);let a=k.spawn("a",[[I.li,1,2],[I.jmp,0]],1000,1),b=k.spawn("b",[[I.li,1,3],[I.jmp,0]],1000,1);assert.equal(a,2);assert.equal(b,3)
+  let p=k.get(a),f=p.pt[0].f;k.mem(p,1,77,1);assert.equal(k.mem(p,1),77);assert.equal(k.mem(p,9000),E.fault)
+  k.sleep(1,2);k.sched();assert.notEqual(k.cur,1);k.clock();k.clock();assert.equal(k.get(1).state,S.ready)
+  for(let i=0;i<40;i++)k.clock();assert(k.get(a).cpu>0&&k.get(b).cpu>0)
+  k.drop(f);return 10
+}
