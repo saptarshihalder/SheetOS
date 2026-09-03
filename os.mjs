@@ -60,7 +60,7 @@ export class Cpu{
     else if(o===I.pop){r[a&15]=this.m[this.sp>>>2];this.sp+=4}
     else if(o===I.ld){let q=this.va((u(b)+c)>>>0);if(q<0)return;r[a&15]=this.m[q]}
     else if(o===I.st){let q=this.va((u(a)+c)>>>0,1);if(q<0)return;this.m[q]=u(b)}
-    else if(o===I.sys){this.ret=n;this.trap(32);return}
+    else if(o===I.sys){this.trap(32);this.ret=n;return}
     else if(o===I.iret){this.mode=1;n=this.ret}
     else if(o===I.setpt)this.pt=u(a)
     else if(o===I.map)this.m[(this.pt+u(a))&65535]=u(b)
