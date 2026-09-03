@@ -4,15 +4,17 @@ A preemptive operating system and a real DOOM engine running inside Google Sheet
 
 No Apps Script executes anything. The spreadsheet is the computer.
 
-[Boot an editable online copy](https://docs.google.com/spreadsheets/d/1UM_GmxPddUh0g-LG2dVpx_LZ04o-e4ZBLV0kBg6RcXs/copy)
+[Boot an editable online copy](https://docs.google.com/spreadsheets/d/1_MsF1MPjYGFzW7A5x2qgigCx2hwsgCFlxndicw1--UI/copy)
 
-## v0.5
+## v0.6
 
 `CORE!B8` is a sheets32 feedback CPU. Google Sheets iterative calculation feeds the packed machine state back into the formula, one instruction at a time. It has user/kernel mode, traps, timer interrupts, packed PCBs, context switches, preemptive scheduling, writable memory, syscalls, `fork`, a terminal and live hardware views.
 
 `WVM!B2` is a second feedback CPU. It executes the actual 311,507-byte wasmdoom binary as 67,512 decoded WebAssembly instructions across 703 functions. Its 39.2 MiB byte-addressable memory is packed into checkpoint pages plus 512 circular write-back banks. The DOOM tab reads the engine's real 320x200 framebuffer and renders an 80x50 monitor.
 
 The workbook starts from a byte-for-byte verified post-boot checkpoint so it does not spend 41.7 million spreadsheet micro-operations initializing the engine. Every input and game tick after that is interpreted by formulas from the embedded executable.
+
+This is a real formula-executed preemptive microkernel and VM prototype, not a complete Unix. The shell command table, filesystem writes, pipes, address spaces and process ABI are still deliberately small.
 
 ## Shell
 
@@ -44,11 +46,11 @@ doom
 
 Open `DOOM` and:
 
-1. set `RUN` to `1`;
-2. choose `ENTER`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `CTRL`, `SPACE`, or another key;
-3. increment `PULSE` repeatedly.
+1. click the `POWER` checkbox;
+2. choose `ENTER`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `CTRL`, `SPACE`, or `ESC` from `INPUT`;
+3. click the `STEP` checkbox repeatedly.
 
-Each pulse commits one 384-micro-operation quantum, preserving the live PC, call stack, locals and RAM overlay. Keep stepping until the queued `keydown -> wasmdoom_tick -> keyup` sequence finishes and `FRAMES` advances. It is intentionally, spectacularly slow.
+Every STEP toggle commits one 384-micro-operation quantum, preserving the live PC, call stack, locals and RAM overlay. Keep clicking until the queued `keydown -> wasmdoom_tick -> keyup` sequence finishes and `FRAMES` advances. It is intentionally, spectacularly slow.
 
 Use **File -> Settings -> Calculation**, turn iterative calculation on, set maximum iterations to `10`, and threshold to `0.0001`.
 

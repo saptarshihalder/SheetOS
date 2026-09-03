@@ -237,7 +237,7 @@ export function formula(batch=256){
   let sw="_bad"
   for(let i=cases.length;i>0;i-=40)sw=`SWITCH(_op,${cases.slice(Math.max(0,i-40),i).join(",")},${sw})`
   let f=`=LET(
-_old,B2,_run,'DOOM'!$B$2<>0,_pulse,'DOOM'!$D$2,_key,SWITCH('DOOM'!$F$2,"ENTER",13,"ESC",27,"UP",173,"DOWN",175,"LEFT",172,"RIGHT",174,"CTRL",157,"SPACE",32,"SHIFT",182,"ALT",184,"TAB",9,0),
+_old,B2,_run,N('DOOM'!$A$3)<>0,_pulse,N('DOOM'!$G$3),_key,SWITCH('DOOM'!$M$3,"ENTER",13,"ESC",27,"UP",173,"DOWN",175,"LEFT",172,"RIGHT",174,"CTRL",157,"SPACE",32,"SHIFT",182,"ALT",184,"TAB",9,0),
 _sp,LAMBDA(_s,_i,IFERROR(INDEX(SPLIT(_s,"|",FALSE,FALSE),1,_i),"")),
 _ini,TEXTJOIN("|",FALSE,0,0,0,0,"","","",0,"","","","","","",0,0,"","",0,0,0,0,0,0,1048576),
 _start,IF(OR(_old="",_old=0),_ini,_old),
