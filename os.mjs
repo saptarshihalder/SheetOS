@@ -101,7 +101,7 @@ export class K{
   wake(){for(const p of this.p)if(p?.state===S.sleep&&p.wake<=this.tick){p.state=S.ready;p.wake=0}}
   sleep(pid,n){let p=this.get(pid);if(!p)return E.srch;p.state=S.sleep;p.wake=this.tick+Math.max(1,n);if(pid===this.cur)this.sched();return 0}
   kill(pid,sig=SIG.term){let p=this.get(pid);if(!p)return E.srch;if(p.pid===1&&sig===SIG.kill)return E.perm;p.sig|=1<<sig;if(sig===SIG.kill){if(this.exit)this.exit(p,128+sig);else {p.state=S.zombie;p.exit=128+sig}}if(sig===SIG.stop)p.state=S.sleep;if(sig===SIG.cont&&p.state===S.sleep)p.state=S.ready;if(p.state===S.io&&sig!==SIG.stop)p.state=S.ready;return 0}
-  clock(){this.tick++;this.wake();if(!this.cur)this.sched();let p=this.get(this.cur);if(!p)return 0;this.sigstep?.(p);if(p.state!==S.run){this.sched();p=this.get(this.cur);if(!p)return 0}this.cpu.step(p.prog);p.cpu++;if(this.cpu.cause===64){this.cpu.cause=0;this.sched()}else if(this.cpu.cause===32){this.save();this.sys?.(p);if(p.state===S.run){this.cpu.pc=this.cpu.ret;this.cpu.mode=1}}else if(this.cpu.cause){let c=this.cpu.cause;this.cpu.cause=0;this.kill(p.pid,c===13?SIG.kill:SIG.term);this.log.push(`fault pid ${p.pid} cause ${c}`)}return p.pid}
+  clock(){this.tick++;this.wake();if(!this.cur)this.sched();let p=this.get(this.cur);if(!p)return 0;this.sigstep?.(p);if(p.state!==S.run){this.sched();p=this.get(this.cur);if(!p)return 0}if(p.task){this.ustep(p);p.cpu++;if(p.state===S.run&&++this.cpu.q>=this.cpu.quantum)this.sched();return p.pid}this.cpu.step(p.prog);p.cpu++;if(this.cpu.cause===64){this.cpu.cause=0;this.sched()}else if(this.cpu.cause===32){this.save();this.sys?.(p);if(p.state===S.run){this.cpu.pc=this.cpu.ret;this.cpu.mode=1}}else if(this.cpu.cause){let c=this.cpu.cause;this.cpu.cause=0;this.kill(p.pid,c===13?SIG.kill:SIG.term);this.log.push(`fault pid ${p.pid} cause ${c}`)}return p.pid}
   boot(){if(this.get(1))return 1;let id=this.spawn("init",[[I.nop],[I.jmp,0]],0,0);this.get(id).ppid=0;this.sched();return id}
 }
 
@@ -149,7 +149,7 @@ export function fsTests(){
 }
 
 export class OS extends K{
-  constructor(){super();this.fs=new F();this.o=Array(NO).fill(null);this.pi=Array(NPIPE).fill(null);this.tty={in:[],out:""};this.rnd=0x51ee7;this.dev={};this.exe={};for(const n of ["console","null","zero","random"]){let i=this.fs.mk("/dev/"+n,"c",0o666);this.dev[i]=n}this.fs.mkdir("/home/user",0o755,1000,1000);this.fs.mkdir("/etc");this.fs.mkdir("/tmp",0o777);let i=this.fs.mk("/etc/passwd");this.fs.write(i,0,"root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh\n")}
+  constructor(){super();this.fs=new F();this.o=Array(NO).fill(null);this.pi=Array(NPIPE).fill(null);this.tty={in:[],out:""};this.rnd=0x51ee7;this.dev={};this.exe={};this.jobs=[];for(const n of ["console","null","zero","random"]){let i=this.fs.mk("/dev/"+n,"c",0o666);this.dev[i]=n}this.fs.mkdir("/home/user",0o755,1000,1000);this.fs.mkdir("/etc");this.fs.mkdir("/tmp",0o777);let i=this.fs.mk("/etc/passwd");this.fs.write(i,0,"root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/home/user:/bin/sh\n");for(const n of Object.keys(cmds))this.install("/bin/"+n,[[I.sys]])}
   boot(){let id=super.boot(),p=this.get(id);if(p.fd[0]<0){p.cwd=1;for(let x=0;x<3;x++)p.fd[x]=this.oa({kind:"dev",dev:"console",off:0,flags:x?O.wr:O.rd,ref:1})}return id}
   oa(q){let n=this.o.indexOf(null);if(n<0)return E.mfile;this.o[n]=q;return n}
   fd(p,n){let x=p.fd[n];return x>=0?this.o[x]:null}
@@ -189,6 +189,10 @@ export class OS extends K{
   login(p,name){let u={root:[0,0,"/"],user:[1000,1000,"/home/user"]}[name];if(!u)return E.access;this.setuid(p,u[0],u[1]);this.chdir(p,u[2]);p.env=[`USER=${name}`,`HOME=${u[2]}`,"PATH=/bin"];return 0}
   chmod(p,path,mode){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;if(p.uid&&p.uid!==q.uid)return E.perm;q.mode=mode&0o7777;return 0}
   chown(p,path,uid,gid=uid){if(p.uid)return E.perm;let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n];if(!q)return E.noent;q.uid=uid;q.gid=gid;return 0}
+  kid(par,name,args){let id=this.spawn(name,[],par.uid,par.pid);if(id<0)return id;let p=this.get(id);p.gid=par.gid;p.cwd=par.cwd;p.env=[...par.env];p.args=args;p.task=name;for(let n=0;n<par.fd.length;n++)if(par.fd[n]>=0){p.fd[n]=par.fd[n];this.o[p.fd[n]].ref++}return p}
+  ustep(p){if(p.pending!=null){let n=this.write(p,1,p.pending);if(n===E.again)return;if(n<0){this.exit(p,1);return}p.pending=p.pending.slice(n);if(p.pending.length)return;this.exit(p,p.code||0);return}let fn=cmds[p.task];if(!fn){p.pending=te.encode(`${p.task}: not found\n`);p.code=127;return}let v=fn(this,p,p.args.slice(1));if(v===E.again||p.state!==S.run)return;if(typeof v==="number")v={code:v,out:""};if(typeof v==="string")v={code:0,out:v};p.code=v.code||0;p.pending=te.encode(v.out||"");if(!p.pending.length)this.exit(p,p.code)}
+  start(job,par){let pp=[],pipes=[];for(let n=0;n<job.c.length-1;n++)pipes.push(this.pipe(par));for(let n=0;n<job.c.length;n++){let c=job.c[n],p=this.kid(par,c.a[0],c.a);if(typeof p==="number")return p;if(n){this.close(p,0);this.dup2(p,pipes[n-1][0],0)}if(n<job.c.length-1){this.close(p,1);this.dup2(p,pipes[n][1],1)}for(const x of c.r){let fl=x.o==="<"?O.rd:O.creat|O.wr|(x.o===">>"?O.append:O.trunc),fd=this.open(p,x.p,fl);if(fd<0){p.pending=te.encode(`${x.p}: ${fd}\n`);p.code=1;continue}this.dup2(p,fd,x.o==="<"?0:1);this.close(p,fd)}for(let fd=3;fd<p.fd.length;fd++)if(p.fd[fd]>=0)this.close(p,fd);pp.push(p)}for(const z of pipes)for(const fd of z)this.close(par,fd);let j={id:this.jobs.length+1,pid:pp.map(x=>x.pid),line:job.raw,bg:job.bg};this.jobs.push(j);if(job.bg)return `[${j.id}] ${j.pid.at(-1)}\n`;for(let n=0;n<20000&&pp.some(x=>x.state!==S.zombie);n++)this.clock();for(const x of pp)if(x.state===S.zombie)this.waitpid(par,x.pid,1);return ""}
+  shell(line,par=this.get(1)){let out="";for(const j of parse(line)){if(j.c.length===1&&j.c[0].a[0]==="cd"){let z=this.chdir(par,j.c[0].a[1]||par.env.find(x=>x.startsWith("HOME="))?.slice(5)||"/");if(z<0)out+=`cd: ${z}\n`;continue}if(j.c.length===1&&j.c[0].a[0]==="umask"){if(j.c[0].a[1])par.umask=parseInt(j.c[0].a[1],8);else out+=par.umask.toString(8).padStart(3,"0")+"\n";continue}out+=this.start(j,par)}return out}
   install(path,prog){let n=this.fs.resolve(path);if(n<0)n=this.fs.mk(path,"f",0o755);this.exe[n]=prog;return n}
   fork(p){let id=this.spawn(p.name,p.prog,p.uid,p.pid);if(id<0)return id;let c=this.get(id);for(const z of Object.values(c.pt))this.drop(z.f);c.pt={};for(const [v,z] of Object.entries(p.pt)){z.cow=1;this.frames[z.f].n++;c.pt[v]={...z,cow:1}}c.pc=p.pc;c.sp=p.sp;c.r=[...p.r];c.r[0]=0;c.cwd=p.cwd;c.gid=p.gid;c.pgid=p.pgid;c.args=[...p.args];c.env=[...p.env];for(let n=0;n<p.fd.length;n++)if(p.fd[n]>=0){c.fd[n]=p.fd[n];this.o[p.fd[n]].ref++}p.r[0]=id;return id}
   execve(p,path,args=[],env=p.env){let n=this.fs.resolve(path,p.cwd),q=this.fs.i[n],prog=this.exe[n];if(!q)return E.noent;if(!this.ok(p,q)||!(q.mode&0o111))return E.access;if(!prog)return E.noexec??E.inval;for(const z of Object.values(p.pt))this.drop(z.f);p.pt={};for(let v=0;v<4;v++)this.map(p,v);p.name=this.base?.(path)||path.split("/").at(-1);p.prog=prog;p.pc=0;p.sp=0xfffc;p.r=Array(R).fill(0);p.r[0]=args.length;p.args=[...args];p.env=[...env];p.sig=0;p.phase=0;if(p.pid===this.cur)this.load(p);return 0}
@@ -200,6 +204,45 @@ export class OS extends K{
   buf(p,a,n){let z=[];for(let i=0;i<n;i++){let x=this.mem(p,a+i);if(x<0)return x;z.push(x)}return Uint8Array.from(z)}
   put(p,a,v){for(let i=0;i<v.length;i++){let x=this.mem(p,a+i,v[i],1);if(x<0)return x}return v.length}
   sys(p){let [n,a,b,c]=p.r,v=E.nosys;if(n===0){v=this.read(p,a,c);if(v instanceof Uint8Array)v=this.put(p,b,v)}else if(n===1){let q=this.buf(p,b,c);v=typeof q==="number"?q:this.write(p,a,q)}else if(n===2)v=this.open(p,this.cstr(p,a),b,c);else if(n===3)v=this.close(p,a);else if(n===4)v=this.fstat(p,a);else if(n===5)v=this.getdents(p,this.cstr(p,a));else if(n===6)v=this.fork(p);else if(n===7)v=this.execve(p,this.cstr(p,a),p.args);else if(n===8)v=this.waitpid(p,a,b);else if(n===9)v=this.exit(p,a);else if(n===10)v=p.pid;else if(n===11)v=this.pipe(p);else if(n===12)v=this.dup2(p,a,b);else if(n===13)v=this.sleep(p,a);else if(n===14)v=this.brk(p,a);else if(n===15)v=this.mmap(p,a,b);else if(n===16)v=this.kill(a,b);else if(n===17)v=this.chdir(p,this.cstr(p,a));else if(n===18)v=this.getcwd(p);p.r[0]=typeof v==="number"?v:v?.pid??0;p.last=v;return v}
+}
+
+export function lex(s){let a=[],v="",q="",esc=0,push=()=>{if(v!==""){a.push(v);v=""}};for(let i=0;i<s.length;i++){let c=s[i];if(esc){v+=c;esc=0;continue}if(c==="\\"){esc=1;continue}if(q){if(c===q)q="";else v+=c;continue}if(c==="'"||c==='"'){q=c;continue}if(/\s/.test(c)){push();continue}if("|&;<> ".includes(c)){push();if(c===">"&&s[i+1]===">"){a.push(">>");i++}else a.push(c);continue}v+=c}if(q)throw Error("unclosed quote");push();return a}
+export function parse(s){let t=lex(s),jobs=[],j={c:[{a:[],r:[]}],bg:0,raw:s};for(let i=0;i<t.length;i++){let x=t[i],c=j.c.at(-1);if(x==="|"){if(!c.a.length)throw Error("empty pipe");j.c.push({a:[],r:[]})}else if(x==="<"||x===">"||x===">>"){if(!t[i+1])throw Error("redirection");c.r.push({o:x,p:t[++i]})}else if(x==="&"||x===";"){j.bg=x==="&";if(j.c.some(x=>x.a.length))jobs.push(j);j={c:[{a:[],r:[]}],bg:0,raw:s}}else c.a.push(x)}if(j.c.some(x=>x.a.length))jobs.push(j);for(const x of jobs)if(x.c.some(y=>!y.a.length))throw Error("empty command");return jobs}
+
+const input=(k,p)=>{let v=k.read(p,0,4096);return v===E.again?v:v instanceof Uint8Array?td.decode(v):v}
+const file=(k,p,x)=>{let fd=k.open(p,x);if(fd<0)return fd;let v=k.read(p,fd,1e9);k.close(p,fd);return v instanceof Uint8Array?td.decode(v):v}
+const mode=x=>(x.type==="d"?"d":x.type==="c"?"c":"-")+[6,3,0].map(s=>((x.mode>>s)&4?"r":"")+((x.mode>>s)&2?"w":"")+((x.mode>>s)&1?"x":"")).join("").padEnd(9,"-")
+export const cmds={
+  echo:(k,p,a)=>a.join(" ")+"\n",
+  printf:(k,p,a)=>(a.shift()||"").replace(/\\n/g,"\n").replace(/%s/g,()=>a.shift()||""),
+  pwd:(k,p)=>k.getcwd(p)+"\n",
+  uname:(k,p,a)=>a.includes("-a")?"SheetOS sheets32 1.0 unix-formula #22 USER\n":"SheetOS\n",
+  id:(k,p)=>`uid=${p.uid} gid=${p.gid} pid=${p.pid}\n`,
+  whoami:(k,p)=>p.uid?"user\n":"root\n",
+  true:()=>0,false:()=>1,
+  ls:(k,p,a)=>{let long=a.includes("-l"),path=a.find(x=>!x.startsWith("-"))||".",v=k.getdents(p,path);if(typeof v==="number")return {code:1,out:`ls: ${path}: ${v}\n`};return v.map(x=>long?`${mode(x)} ${x.n} ${x.uid} ${x.gid} ${String(x.size).padStart(5)} ${x.name}`:x.name).join(long?"\n":"  ")+"\n"},
+  cat:(k,p,a)=>{if(!a.length)return input(k,p);let z="";for(const x of a){let v=file(k,p,x);if(typeof v==="number")return {code:1,out:`cat: ${x}: ${v}\n`};z+=v}return z},
+  touch:(k,p,a)=>{for(const x of a){let n=k.fs.resolve(x,p.cwd);if(n<0)n=k.fs.mk(x,"f",0o666&~p.umask,p.uid,p.gid,p.cwd);if(n<0)return 1}return 0},
+  mkdir:(k,p,a)=>{for(const x of a)if(k.mkdir(p,x,0o777&~p.umask)<0)return 1;return 0},
+  rm:(k,p,a)=>{for(const x of a)if(k.unlink(p,x)<0)return 1;return 0},
+  mv:(k,p,a)=>a.length===2?k.rename(p,a[0],a[1]):1,
+  cp:(k,p,a)=>{if(a.length!==2)return 1;let v=file(k,p,a[0]);if(typeof v==="number")return 1;let fd=k.open(p,a[1],O.creat|O.wr|O.trunc);if(fd<0)return 1;k.write(p,fd,v);k.close(p,fd);return 0},
+  chmod:(k,p,a)=>a.length===2?k.chmod(p,a[1],parseInt(a[0],8)):1,
+  stat:(k,p,a)=>{let x=k.fs.stat(a[0],p.cwd);return typeof x==="number"?{code:1,out:`stat: ${x}\n`}:`inode ${x.ino}\ntype ${x.type}\nmode ${x.mode.toString(8)}\nuid ${x.uid}\ngid ${x.gid}\nsize ${x.size}\n`},
+  ps:k=>"PID PPID UID STATE CPU COMMAND\n"+k.p.filter(Boolean).map(x=>`${x.pid} ${x.ppid} ${x.uid} ${Object.keys(S).find(n=>S[n]===x.state)} ${x.cpu} ${x.name}`).join("\n")+"\n",
+  kill:(k,p,a)=>k.kill(Number(a.at(-1)),a[0]?.startsWith("-")?Number(a[0].slice(1)):SIG.term),
+  sleep:(k,p,a)=>{if(!p.phase){p.phase=1;k.sleep(p.pid,Number(a[0])||1);return E.again}return 0},
+  grep:(k,p,a)=>{let v=input(k,p);if(v===E.again)return v;let re;try{re=new RegExp(a[0]||"")}catch{return {code:2,out:"grep: bad pattern\n"}}let z=v.split("\n").filter(x=>re.test(x)).join("\n");return z+(z?"\n":"")},
+  sort:(k,p)=>{let v=input(k,p);if(v===E.again)return v;return v.trimEnd().split("\n").sort().join("\n")+"\n"},
+  wc:(k,p)=>{let v=input(k,p);if(v===E.again)return v;return `${v.trim()?v.trimEnd().split("\n").length:0} ${v.trim()?v.trim().split(/\s+/).length:0} ${te.encode(v).length}\n`},
+  head:(k,p,a)=>{let v=input(k,p);if(v===E.again)return v;let n=a[0]==="-n"?Number(a[1]):10;return v.split("\n").slice(0,n).join("\n")+"\n"},
+  free:k=>k.pv(k.get(k.cur)||k.get(1),"/proc/meminfo"),
+  uptime:k=>`up ${k.tick} ticks\n`,
+  df:k=>`Filesystem blocks used free\nsfs ${k.fs.b.length} ${k.fs.bm.filter(Boolean).length} ${k.fs.bm.filter(x=>!x).length}\n`,
+  fsck:k=>{let e=k.fs.fsck();return e.length?{code:1,out:e.join("\n")+"\n"}:"SFS clean\n"},
+  dmesg:k=>k.log.join("\n")+(k.log.length?"\n":""),
+  jobs:k=>k.jobs.map(x=>`[${x.id}] ${x.pid.join(",")} ${x.bg?"running":"done"} ${x.line}`).join("\n")+"\n",
+  help:()=>"help uname id whoami pwd ls cat echo printf touch mkdir rm cp mv chmod stat ps kill sleep grep sort wc head df free uptime fsck dmesg jobs doom\n"
 }
 
 export function vfsTests(){
@@ -221,4 +264,9 @@ export function pipeTests(){
 export function secTests(){
   let k=new OS();k.boot();let p=k.get(1),n=k.fs.mk("/tmp/root","f",0o600);assert.equal(k.login(p,"user"),0);assert.equal(p.uid,1000);assert.equal(k.open(p,"/tmp/root"),E.access);assert.equal(k.chmod(p,"/tmp/root",0o644),E.perm)
   let id=k.spawn("sig",[[I.nop],[I.jmp,0]],1000,p.pid),q=k.get(id);k.signal(q,SIG.term,9);k.kill(id,SIG.term);k.cur=id;k.load(q);k.sigstep(q);assert.equal(q.pc,9);assert.equal(q.r[0],SIG.term);assert.equal(k.kill(999),E.srch);return 9
+}
+
+export function shTests(){
+  assert.deepEqual(lex(`echo "a b" | grep a > x &`),["echo","a b","|","grep","a",">","x","&"]);let q=parse("echo a; echo b | wc");assert.equal(q.length,2);assert.equal(q[1].c.length,2)
+  let k=new OS();k.boot();let p=k.get(1),at=k.tty.out.length;k.shell("echo 'hello world' > /tmp/a");k.shell("cat /tmp/a | grep world | wc");let z=k.tty.out.slice(at);assert(z.includes("1 2 12"));k.shell("mkdir /tmp/d; cp /tmp/a /tmp/d/b");assert.equal(k.fs.text(k.fs.resolve("/tmp/d/b")),"hello world\n");assert.equal(k.shell("cd /tmp/d"),"");assert.equal(k.getcwd(p),"/tmp/d");return 10
 }
