@@ -112,3 +112,38 @@ export function procTests(){
   for(let i=0;i<40;i++)k.clock();assert(k.get(a).cpu>0&&k.get(b).cpu>0)
   k.drop(f);return 10
 }
+
+const te=new TextEncoder(),td=new TextDecoder()
+export class F{
+  constructor(nb=512,bs=128){this.magic="SFS1";this.bs=bs;this.b=Array(nb).fill(null);this.bm=Array(nb).fill(0);this.i=Array(NF+1).fill(null);this.j=[];this.js=0;this.i[1]={ino:1,type:"d",mode:0o755,uid:0,gid:0,n:2,size:0,blk:[],dir:{".":1,"..":1},mt:0};this.mkdir("/bin");this.mkdir("/home");this.mkdir("/dev");this.mkdir("/proc")}
+  snap(){return {b:structuredClone(this.b),bm:[...this.bm],i:structuredClone(this.i)}}
+  restore(x){this.b=x.b;this.bm=x.bm;this.i=x.i}
+  tx(op,fn){let q={seq:++this.js,op,before:this.snap(),ok:0};this.j.push(q);try{let v=fn();q.ok=1;q.before=null;return v}catch(e){this.restore(q.before);throw e}}
+  crash(op,fn){let q={seq:++this.js,op,before:this.snap(),ok:0};this.j.push(q);fn();return q.seq}
+  recover(){let n=0;for(let q of this.j)if(!q.ok&&q.before){this.restore(q.before);q.ok=1;q.before=null;n++}this.j=this.j.slice(-16);return n}
+  ab(){let n=this.bm.indexOf(0);if(n<0)throw Object.assign(Error("nospc"),{errno:E.nospc});this.bm[n]=1;this.b[n]=Array(this.bs).fill(0);return n}
+  ai(type,mode,uid=0,gid=0){let n=this.i.findIndex((x,k)=>k>0&&!x);if(n<0)throw Object.assign(Error("nospc"),{errno:E.nospc});this.i[n]={ino:n,type,mode,uid,gid,n:type==="d"?2:1,size:0,blk:[],dir:type==="d"?{":":0}:{},mt:Date.now()};return n}
+  parts(p){return String(p).split("/").filter(x=>x&&x!==".")}
+  resolve(p,cwd=1,parent=0){let n=String(p).startsWith("/")?1:cwd,a=this.parts(p);if(parent)a.pop();for(const x of a){let q=this.i[n];if(!q||q.type!=="d")return E.notdir;if(x==="..")n=q.dir[".."]||1;else {n=q.dir[x];if(!n)return E.noent}}return n}
+  base(p){let a=this.parts(p);return a.at(-1)||""}
+  mk(p,type="f",mode=0o644,uid=0,gid=0,cwd=1){return this.tx("mk",()=>{let d=this.resolve(p,cwd,1),nm=this.base(p);if(d<0)return d;if(!nm||this.i[d].dir[nm])return E.exist;let n=this.ai(type,mode,uid,gid);if(type==="d"){this.i[n].dir={".":n,"..":d};this.i[d].n++}this.i[d].dir[nm]=n;this.i[d].mt=Date.now();return n})}
+  mkdir(p,mode=0o755,uid=0,gid=0,cwd=1){return this.mk(p,"d",mode,uid,gid,cwd)}
+  bytes(n){let q=this.i[n];if(!q||q.type!=="f")return new Uint8Array();let z=[];for(const b of q.blk)z.push(...this.b[b]);return Uint8Array.from(z.slice(0,q.size))}
+  read(n,off=0,len=1e9){let q=this.i[n];if(!q)return E.noent;if(q.type==="d")return E.isdir;return this.bytes(n).slice(off,off+len)}
+  write(n,off,data){return this.tx("write",()=>{let q=this.i[n];if(!q)return E.noent;if(q.type!=="f")return E.isdir;let v=typeof data==="string"?te.encode(data):Uint8Array.from(data),old=this.bytes(n),sz=Math.max(old.length,off+v.length),all=new Uint8Array(sz);all.set(old);all.set(v,off);let need=Math.ceil(sz/this.bs);while(q.blk.length<need)q.blk.push(this.ab());while(q.blk.length>need){let b=q.blk.pop();this.bm[b]=0;this.b[b]=null}for(let x=0;x<need;x++){this.b[q.blk[x]].fill(0);this.b[q.blk[x]].splice(0,this.bs,...all.slice(x*this.bs,(x+1)*this.bs))}q.size=sz;q.mt=Date.now();return v.length})}
+  text(n){let q=this.read(n);return typeof q==="number"?q:td.decode(q)}
+  trunc(n){return this.tx("trunc",()=>{let q=this.i[n];if(!q)return E.noent;for(const b of q.blk){this.bm[b]=0;this.b[b]=null}q.blk=[];q.size=0;return 0})}
+  list(p,cwd=1){let n=typeof p==="number"?p:this.resolve(p,cwd),q=this.i[n];if(!q)return E.noent;if(q.type!=="d")return E.notdir;return Object.entries(q.dir).filter(([x])=>x!=="."&&x!=="..").map(([name,ino])=>({name,...this.stat(ino)}))}
+  stat(x,cwd=1){let n=typeof x==="number"?x:this.resolve(x,cwd),q=this.i[n];return q?{ino:n,type:q.type,mode:q.mode,uid:q.uid,gid:q.gid,n:q.n,size:q.size,mt:q.mt}:E.noent}
+  link(a,b,cwd=1){return this.tx("link",()=>{let n=this.resolve(a,cwd),d=this.resolve(b,cwd,1),nm=this.base(b);if(n<0||d<0)return E.noent;if(this.i[n].type==="d")return E.perm;if(this.i[d].dir[nm])return E.exist;this.i[d].dir[nm]=n;this.i[n].n++;return 0})}
+  unlink(p,cwd=1){return this.tx("unlink",()=>{let d=this.resolve(p,cwd,1),nm=this.base(p),n=this.i[d]?.dir[nm],q=this.i[n];if(!q)return E.noent;if(q.type==="d"&&Object.keys(q.dir).length>2)return E.busy;delete this.i[d].dir[nm];if(q.type==="d")this.i[d].n--;if(!--q.n){for(const b of q.blk){this.bm[b]=0;this.b[b]=null}this.i[n]=null}return 0})}
+  rename(a,b,cwd=1){return this.tx("rename",()=>{let ad=this.resolve(a,cwd,1),bd=this.resolve(b,cwd,1),an=this.base(a),bn=this.base(b),n=this.i[ad]?.dir[an];if(!n||bd<0)return E.noent;if(this.i[bd].dir[bn])return E.exist;delete this.i[ad].dir[an];this.i[bd].dir[bn]=n;return 0})}
+  fsck(){let e=[],seen=Array(this.b.length).fill(0);if(this.magic!=="SFS1"||!this.i[1])e.push("super");for(const q of this.i)if(q)for(const b of q.blk){if(!this.bm[b])e.push(`free:${b}`);if(++seen[b]>1)e.push(`dup:${b}`)}for(let b=0;b<this.b.length;b++)if(this.bm[b]&&!seen[b])e.push(`leak:${b}`);return e}
+}
+
+export function fsTests(){
+  let f=new F(32,8),n=f.mk("/home/a");assert(n>0);assert.equal(f.write(n,0,"hello world"),11);assert.equal(f.text(n),"hello world");assert.equal(f.stat(n).size,11)
+  assert.equal(f.link("/home/a","/home/b"),0);assert.equal(f.stat(n).n,2);assert.equal(f.rename("/home/b","/home/c"),0);assert.equal(f.unlink("/home/c"),0)
+  f.crash("bad",()=>f.i[n].mode=0);assert.equal(f.recover(),1);assert.equal(f.i[n].mode,0o644);assert.deepEqual(f.fsck(),[])
+  return 10
+}
