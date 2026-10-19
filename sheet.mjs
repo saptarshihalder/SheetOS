@@ -407,8 +407,8 @@ async function build(dst) {
   s.TERMINAL.getRange("A3").values=[["EXEC"]];s.TERMINAL.getRange("B3").values=[[false]]
   s.TERMINAL.getRange("D3:H3").merge();s.TERMINAL.getRange("D3").values=[["type a command, then toggle EXEC (either direction runs it)"]]
   s.TERMINAL.getRange("A5").values=[["$"]];s.TERMINAL.getRange("B5:H5").merge();s.TERMINAL.getRange("B5").values=[["help"]]
-  s.TERMINAL.getRange("B7:H25").merge();s.TERMINAL.getRange("B7").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,7),\"booting...\")"]]
-  s.TERMINAL.getRange("A27:H27").merge();s.TERMINAL.getRange("A27").formulas=[["=\"tick=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,2),0)&\"  pid=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,3),0)&\"  mode=USER  tx=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,17),0)"]]
+  s.TERMINAL.getRange("B7:H25").merge();s.TERMINAL.getRange("B7").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,7),\"booting...\")"]]
+  s.TERMINAL.getRange("A27:H27").merge();s.TERMINAL.getRange("A27").formulas=[["=\"tick=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,2),0)&\"  pid=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,3),0)&\"  mode=USER  tx=\"&IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,17),0)"]]
   s.TERMINAL.getRange("A29:H29").merge();s.TERMINAL.getRange("A29").values=[["try: help   demo   echo hello > /tmp/x   cat /tmp/x   cat /etc/passwd | grep user | wc   doom &"]]
   s.TERMINAL.getRange("A1:H31").format.fill=bg
   s.TERMINAL.getRange("B3").format={fill:"#172b1c",font:{name:"Consolas",bold:true,color:ink},borders:{preset:"outside",style:"thin",color:dim}}
@@ -419,7 +419,7 @@ async function build(dst) {
   head(s.DOOM,"A1:CC1","DOOM / WASM32 PROCESS 4")
   for(const r of ["A2:F2","G2:L2","M2:V2","W2:AD2","AE2:AM2","A3:F3","G3:L3","M3:V3","W3:AD3","AE3:AM3"])s.DOOM.getRange(r).merge()
   s.DOOM.getRange("A2").values=[["PROCESS"]];s.DOOM.getRange("G2").values=[["SCHED TOKEN"]];s.DOOM.getRange("M2").values=[["INPUT"]];s.DOOM.getRange("W2").values=[["FRAMES"]];s.DOOM.getRange("AE2").values=[["STATE"]]
-  s.DOOM.getRange("A3").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,24)>0,FALSE)"]];s.DOOM.getRange("G3").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,24),0)"]];s.DOOM.getRange("M3").values=[["NONE"]]
+  s.DOOM.getRange("A3").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,24)>0,FALSE)"]];s.DOOM.getRange("G3").formulas=[["=IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,24),0)"]];s.DOOM.getRange("M3").values=[["NONE"]]
   s.DOOM.getRange("M3").dataValidation={rule:{type:"list",values:["NONE","ENTER","UP","DOWN","LEFT","RIGHT","CTRL","SPACE","ESC"]}}
   s.DOOM.getRange("W3").formulas=[["=IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,16),0)"]]
   s.DOOM.getRange("AE3").formulas=[["=IF(N(A3)=0,\"OFF\",IF(IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,17),\"\")<>\"\",\"FAULT\",IF(IFERROR(INDEX(SPLIT('WVM'!$B$2,CHAR(124),FALSE,FALSE),1,2),0)=1,\"RUNNING\",\"READY\")))"]]
@@ -439,19 +439,19 @@ async function build(dst) {
   head(s.UCORE,"A1:H1","UNIX KERNEL / TRANSACTIONAL FORMULA CORE")
   s.UCORE.getRange("A2").values=[["snapshot"]];s.UCORE.getRange("B2:H8").merge();s.UCORE.getRange("B2").formulas=[[ox.sheetFormula()]]
   s.UCORE.getRange("A10:B22").values=[["field","live value"],["tick",0],["pid",0],["uid",0],["cwd","/"],["transaction",0],["pmem ack",0],["disk ack",0],["pipe ack",0],["switches",0],["syscalls",0],["fault",""],["doom token",0]]
-  for(const [r,i] of [[11,2],[12,3],[13,5],[14,6],[15,17],[16,18],[17,19],[18,20],[19,21],[20,22],[21,23],[22,24]])s.UCORE.getRange("B"+r).formulas=[[`=IFERROR(INDEX(SPLIT($B$2,CHAR(29),FALSE,FALSE),1,${i}),0)`]]
+  for(const [r,i] of [[11,2],[12,3],[13,5],[14,6],[15,17],[16,18],[17,19],[18,20],[19,21],[20,22],[21,23],[22,24]])s.UCORE.getRange("B"+r).formulas=[[`=IFERROR(INDEX(SPLIT($B$2,"␝",FALSE,FALSE),1,${i}),0)`]]
   s.UCORE.getRange("D10:H10").merge();s.UCORE.getRange("D10").values=[["B2 is circular: one spreadsheet recalculation is one scheduler tick"]]
   s.UCORE.getRange("D12:H18").merge();s.UCORE.getRange("D12").values=[["State is packed with ASCII record separators. A command creates scheduled PCB records. Each selected process consumes a quantum, performs VFS/syscall work, changes state, and yields. PMEM/DISK/PIPE acknowledgements commit under one monotonically increasing transaction sequence."]]
   s.UCORE.getRange("A1:H24").format.fill=bg;s.UCORE.getRange("B2:H8").format={fill:"#020402",font:{name:"Consolas",size:7,color:fg},wrapText:true,verticalAlignment:"top",borders:{preset:"outside",style:"thin",color:dim}};s.UCORE.getRange("A10:B22").format.borders={preset:"all",style:"thin",color:dim};s.UCORE.getRange("A10:B10").format.fill=hi;s.UCORE.getRange("D12:H18").format.wrapText=true;widths(s.UCORE,[18,28,4,18,18,18,18,18])
 
   head(s.DISK,"A1:F1","SFS DISK / LIVE INODES")
   s.DISK.getRange("A3:F3").values=[["path","type","mode","uid","gid","data"]]
-  s.DISK.getRange("A4").formulas=[["=LET(_s,IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,8),\"\"),_r,SPLIT(_s,CHAR(30),FALSE,FALSE),MAKEARRAY(COLUMNS(_r),6,LAMBDA(_x,_c,IFERROR(INDEX(SPLIT(INDEX(_r,1,_x),CHAR(31),FALSE,FALSE),1,_c),\"\"))))"]]
+  s.DISK.getRange("A4").formulas=[["=LET(_s,IFERROR(INDEX(SPLIT('UCORE'!$B$2,\"␝\",FALSE,FALSE),1,8),\"\"),_r,SPLIT(_s,\"␞\",FALSE,FALSE),MAKEARRAY(COLUMNS(_r),6,LAMBDA(_x,_c,IFERROR(INDEX(SPLIT(INDEX(_r,1,_x),\"␟\",FALSE,FALSE),1,_c),\"\"))))"]]
   s.DISK.getRange("A1:F40").format.fill=bg;s.DISK.getRange("A3:F3").format.fill=hi;s.DISK.getRange("A3:F40").format.borders={preset:"inside",style:"thin",color:"#14351f"};s.DISK.freezePanes.freezeRows(3);widths(s.DISK,[26,9,10,9,9,52])
 
   head(s.PIPES,"A1:F1","PIPE RINGS / LIVE BACKPRESSURE")
   s.PIPES.getRange("A3:F3").values=[["pipe","bytes","state","readers","writers","buffer"]]
-  for(let n=0;n<2;n++){let r=4+n,ix=25+n;s.PIPES.getRange("A"+r).values=[[n+1]];s.PIPES.getRange("B"+r).formulas=[[`=LEN(IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,${ix}),""))`]];s.PIPES.getRange("C"+r).formulas=[[`=IF(IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,${ix}),"")="~","BLOCKED","DATA/EOF")`]];s.PIPES.getRange("D"+r+":E"+r).values=[[1,1]];s.PIPES.getRange("F"+r).formulas=[[`=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,${ix}),"")`]]}
+  for(let n=0;n<2;n++){let r=4+n,ix=25+n;s.PIPES.getRange("A"+r).values=[[n+1]];s.PIPES.getRange("B"+r).formulas=[[`=LEN(IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,${ix}),""))`]];s.PIPES.getRange("C"+r).formulas=[[`=IF(IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,${ix}),"")="~","BLOCKED","DATA/EOF")`]];s.PIPES.getRange("D"+r+":E"+r).values=[[1,1]];s.PIPES.getRange("F"+r).formulas=[[`=IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,${ix}),"")`]]}
   s.PIPES.getRange("A1:F8").format.fill=bg;s.PIPES.getRange("A3:F5").format.borders={preset:"all",style:"thin",color:dim};s.PIPES.getRange("A3:F3").format.fill=hi;widths(s.PIPES,[9,10,14,10,10,55])
 
   head(s.CORE,"A1:H1","SHEETS32 FEEDBACK CORE")
@@ -496,7 +496,7 @@ async function build(dst) {
 
   head(s.CPU,"A1:H1","SHEETS32 CPU / LIVE UNIX SCHEDULER")
   s.CPU.getRange("A3:H3").values=[["CLOCK","PROCESS","MODE","QUANTUM","SWITCHES","SYSCALLS","FAULT","ISA"]]
-  for(const [c,i] of [["A4",2],["B4",3],["E4",21],["F4",22],["G4",23]])s.CPU.getRange(c).formulas=[[`=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,${i}),0)`]]
+  for(const [c,i] of [["A4",2],["B4",3],["E4",21],["F4",22],["G4",23]])s.CPU.getRange(c).formulas=[[`=IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,${i}),0)`]]
   s.CPU.getRange("C4:D4").values=[["USER",1]];s.CPU.getRange("H4").values=[["sheets32/16R"]]
   s.CPU.getRange("A7:H7").values=[["R0","R1","R2","R3","R4","R5","R6","R7"]];s.CPU.getRange("A8:H8").values=[[0,0,0,0,0,0,0,0]]
   s.CPU.getRange("A10:H10").values=[["R8","R9","R10","R11","R12","R13","R14","R15/SP"]];s.CPU.getRange("A11:H11").values=[[0,0,0,0,0,0,0,65532]]
@@ -506,7 +506,7 @@ async function build(dst) {
 
   head(s.TASKS,"A1:H1","TASK MANAGER / 8 PACKED PCBS")
   s.TASKS.getRange("A3:H3").values=[["pid","ppid","state","cpu ticks","cpu %","command","uid","pipe in/out"]]
-  for(let i=0;i<8;i++){let r=4+i,ix=9+i,pr=`IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,${ix}),\"\")`,v=n=>`IFERROR(INDEX(SPLIT(${pr},CHAR(31),FALSE,FALSE),1,${n}),0)`;s.TASKS.getRange("A"+r).formulas=[[`=${v(1)}`]];s.TASKS.getRange("B"+r).formulas=[[`=${v(2)}`]];s.TASKS.getRange("C"+r).formulas=[[`=IF(A${r}=0,\"FREE\",IF(A${r}=IFERROR(INDEX(SPLIT('UCORE'!$B$2,CHAR(29),FALSE,FALSE),1,3),0),\"RUNNING\",SWITCH(${v(3)},1,\"READY\",3,\"SLEEPING\",4,\"IO_WAIT\",5,\"ZOMBIE\",\"FREE\")))`]];s.TASKS.getRange("D"+r).formulas=[[`=${v(4)}`]];s.TASKS.getRange("E"+r).formulas=[[`=IFERROR(D${r}/SUM($D$4:$D$11),0)`]];s.TASKS.getRange("F"+r).formulas=[[`=IFERROR(INDEX(SPLIT(${pr},CHAR(31),FALSE,FALSE),1,5),\"\")`]];s.TASKS.getRange("G"+r).formulas=[[`=${v(9)}`]];s.TASKS.getRange("H"+r).formulas=[[`=${v(10)}&\"/\"&${v(11)}`]]}
+  for(let i=0;i<8;i++){let r=4+i,ix=9+i,pr=`IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,${ix}),\"\")`,v=n=>`IFERROR(INDEX(SPLIT(${pr},"␟",FALSE,FALSE),1,${n}),0)`;s.TASKS.getRange("A"+r).formulas=[[`=${v(1)}`]];s.TASKS.getRange("B"+r).formulas=[[`=${v(2)}`]];s.TASKS.getRange("C"+r).formulas=[[`=IF(A${r}=0,\"FREE\",IF(A${r}=IFERROR(INDEX(SPLIT('UCORE'!$B$2,"␝",FALSE,FALSE),1,3),0),\"RUNNING\",SWITCH(${v(3)},1,\"READY\",3,\"SLEEPING\",4,\"IO_WAIT\",5,\"ZOMBIE\",\"FREE\")))`]];s.TASKS.getRange("D"+r).formulas=[[`=${v(4)}`]];s.TASKS.getRange("E"+r).formulas=[[`=IFERROR(D${r}/SUM($D$4:$D$11),0)`]];s.TASKS.getRange("F"+r).formulas=[[`=IFERROR(INDEX(SPLIT(${pr},"␟",FALSE,FALSE),1,5),\"\")`]];s.TASKS.getRange("G"+r).formulas=[[`=${v(9)}`]];s.TASKS.getRange("H"+r).formulas=[[`=${v(10)}&\"/\"&${v(11)}`]]}
   s.TASKS.getRange("E4:E11").format.numberFormat="0.0%";s.TASKS.getRange("A1:H13").format.fill=bg;s.TASKS.getRange("A3:H11").format.borders={preset:"all",style:"thin",color:dim};s.TASKS.getRange("A3:H3").format.fill=hi;s.TASKS.getRange("C4:C11").conditionalFormats.add("containsText",{text:"RUNNING",format:{fill:"#174a2e",font:{color:"#7cff9b",bold:true}}});widths(s.TASKS,[8,8,14,12,12,20,8,12])
 
   head(s.MEMORY,"A1:H1","PACKED MEMORY / DATA PAGE")
