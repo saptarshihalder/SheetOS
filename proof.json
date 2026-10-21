@@ -1,0 +1,118 @@
+{
+  "date": "2026-10-19",
+  "branch": "code23",
+  "spreadsheet": "https://docs.google.com/spreadsheets/d/1KnM3yHAQGN9sHvVsItiGV1Ed6oKPWGE_gfBMgRtFfPw/edit",
+  "live": {
+    "arithmetic": {
+      "cases": 119,
+      "passed": 119
+    },
+    "integerInstructions": {
+      "cases": 136,
+      "passed": 136,
+      "coverage": "combinational RV64I/M ALU decoder; no live MMU/privileged/device integration yet"
+    },
+    "frame": {
+      "valid": true,
+      "bytes": 256000,
+      "chunks": 125,
+      "checksum": "523c65c0",
+      "expected": "523c65c0",
+      "matches": true,
+      "header": [
+        1,
+        "bench-23",
+        1,
+        320,
+        200,
+        "RGBA8",
+        125,
+        256000,
+        "523c65c0",
+        0,
+        1,
+        "BENCH",
+        256,
+        0,
+        0
+      ]
+    },
+    "clock": {
+      "advance": {
+        "ms": 40122,
+        "values": [
+          [
+            2
+          ],
+          [
+            512
+          ],
+          [
+            "4294966784~1023"
+          ],
+          [
+            0
+          ],
+          [
+            4096
+          ],
+          [
+            1
+          ]
+        ]
+      },
+      "repeat": {
+        "ms": 22072,
+        "values": [
+          [
+            2
+          ],
+          [
+            512
+          ],
+          [
+            "4294966784~1023"
+          ],
+          [
+            0
+          ],
+          [
+            4096
+          ],
+          [
+            1
+          ]
+        ]
+      },
+      "paused": {
+        "ms": 24561,
+        "values": [
+          [
+            3
+          ],
+          [
+            512
+          ],
+          [
+            "4294966784~1023"
+          ],
+          [
+            0
+          ],
+          [
+            4096
+          ],
+          [
+            1
+          ]
+        ]
+      }
+    }
+  },
+  "limits": {
+    "clockTiming": "Connector write+read wall time, including service overhead; not CPU instructions/sec.",
+    "game": "No DOOM has executed on the new spreadsheet machine yet.",
+    "kernel": "No live spreadsheet xv6 boot yet.",
+    "reference": "Host reference tests are separate from spreadsheet execution."
+  }
+}

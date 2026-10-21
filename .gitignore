@@ -1,2 +1,7 @@
 node_modules/
 *.inspect.ndjson
+outputs/
+sys/xv6/**/*.o
+sys/xv6/**/*.d
+sys/xv6/**/*.asm
+sys/xv6/**/*.sym

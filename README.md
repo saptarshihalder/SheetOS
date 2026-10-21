@@ -1,91 +1,81 @@
 # SheetOS
 
-A bounded Unix-like operating system and a real DOOM engine whose execution state lives in Google Sheets formulas.
+A Unix-like guest OS for a computer implemented in Google Sheets formulas.
 
-No Apps Script executes anything. The spreadsheet is the computer.
+No Apps Script executes the machine. The browser is a monitor and keyboard.
+The new execution target is single-hart RISC-V with a compiled xv6 kernel and ordinary userspace ELF executables.
 
-## v1.0
+## Status
 
-`UCORE!B2` is the Unix kernel feedback cell. One iterative-calculation pass is one scheduler tick. It stores eight packed PCBs, round-robin state, the mutable SFS image, pipe rings, credentials, counters and transaction acknowledgements. Terminal commands become processes and are selected by the scheduler before they can change the filesystem or terminal.
+This branch is an implementation in progress. It is not the completed code30 release.
 
-`CORE!B8` is the lower Sheets32 machine: a protected instruction decoder with user/kernel mode, traps, timer interrupts, context switching and writable memory. The reference implementation in `os.mjs` expands that contract to 16 registers, 256-byte MMU pages and copy-on-write mappings.
+Verified inside Google Sheets:
 
-`WVM!B2` executes the checked-in 311,507-byte wasmdoom binary as 67,512 decoded WebAssembly instructions across 703 functions. Its 39.2 MiB byte-addressable memory is packed into a native checkpoint plus 512 circular write-back banks. A DOOM process receives 384 real WebAssembly micro-operations only when the Unix scheduler issues its next token.
+- 119 exact 64-bit arithmetic cases.
+- 136 decoded RV64I/M integer instruction cases.
+- 4096-byte page retention and writes.
+- Repeated clock pulses are idempotent; pause retains execution state.
+- A complete 320x200 RGBA framebuffer was read back: 256,000 bytes across 125 chunks, with a matching checksum.
+- An unacknowledged frame remains frozen while later clock pulses advance.
 
-This is intentionally a bounded Unix v1, not POSIX certification: eight processes, fixed inode/open-file/pipe tables, static userland and no TCP, threads or dynamic linker.
+[Live hardware benchmark](https://docs.google.com/spreadsheets/d/1KnM3yHAQGN9sHvVsItiGV1Ed6oKPWGE_gfBMgRtFfPw/edit) (account access required).
+It displays a transfer test pattern, not DOOM. Raw measurements and limits are in [proof.json](proof.json).
 
-## Use it
+Built and tested separately on the host:
 
-In `TERMINAL`, edit `B5`, then toggle the `EXEC` checkbox in `B3`. Either checkbox direction executes the new line.
+- A transactional RV64 reference emulator: integer instructions, privilege, traps, Sv39, timer interrupts, UART, PLIC and virtio block.
+- The compiled xv6 kernel reached its shell after 19,150,045 reference-machine steps.
+- A 64 MiB disk with large-file support and a compiled userspace environment.
+- The real doomgeneric engine links as a RISC-V ELF executable against guest file, memory, time, display and input interfaces.
+- A canvas peripheral with keyboard queues, complete-frame checksums, acknowledgements and quota backoff.
 
-```text
-help
-uname -a
-ps
-ls /
-echo hello > /tmp/x
-cat /tmp/x
-cat /etc/passwd | grep user | wc
-mkdir /tmp/d
-cp /tmp/x /tmp/d/y
-demo
-doom &
-```
+Still required before claiming the full OS runs in Sheets:
 
-`demo` creates two persistent runnable processes. Their `AAAAA` and `BBBBB` writes interleave because timer selection alternates their PCBs. Pipelines use independently scheduled processes joined by bounded kernel pipe rings with EOF, blocking and wakeups.
+- Integrate the complete privileged CPU, MMU, bank commits and device bus into the live formula machine.
+- Cold-boot xv6 and its shell in that machine.
+- Execute the real Unix, recovery, isolation and DOOM replay tests there.
+- Publish the public template and configured viewer.
 
-For DOOM, run `doom &`, open `DOOM`, then choose `ENTER`, arrow keys, `CTRL`, `SPACE` or `ESC` from `INPUT`. The process is deliberately spectacularly slow.
+Host tests and a compiled DOOM binary do not establish any of those live claims.
+There is no promised frame rate. Connector timings include network/service overhead.
 
-Set **File -> Settings -> Calculation -> Iterative calculation** to on, maximum iterations `10`, threshold `0.0001`.
+## Build the guest
 
-## Kernel
-
-- process states: free, ready, running, sleeping, I/O wait and zombie
-- preemptive round robin, PID 1, sleep/wakeup, CPU accounting and signals
-- user/kernel mode and privileged-instruction protection faults
-- 16-register Sheets32 ISA, syscall/page-fault/timer vectors
-- per-process page tables, `brk`, `mmap`, `fork` and copy-on-write
-- `execve`, `waitpid`, process groups and inherited descriptors
-- per-process descriptor tables and shared open-file descriptions
-- bounded pipes, `dup2`, EOF, backpressure and `SIGPIPE`
-- UID/GID 0 and 1000, mode checks, `umask`, `chmod` and `chown`
-
-## Storage and userland
-
-SFS has a superblock contract, inode and block allocation, directories, hard links, multi-block files, atomic mutations, rollback recovery and `fsck`. VFS mounts live `procfs` and device nodes for `console`, `null`, `zero` and `random`.
-
-The shell supports quotes, escapes, `<`, `>`, `>>`, pipelines, `&`, `;`, foreground waits and background jobs. Static userland includes `help`, `uname`, `id`, `whoami`, `pwd`, `ls`, `cat`, `echo`, `printf`, `touch`, `mkdir`, `rm`, `cp`, `mv`, `chmod`, `stat`, `ps`, `kill`, `sleep`, `grep`, `sort`, `wc`, `head`, `df`, `free`, `uptime`, `fsck`, `dmesg`, `jobs` and `doom`.
-
-## Workbook
-
-- `TERMINAL`, `CPU`, `TASKS`, `MEMORY`: user and machine views
-- `UCORE`, `DISK`, `PIPES`, `KERNEL`: Unix state and ABI
-- `CORE`, `ROM`, `SOURCE`: lower Sheets32 instruction machine
-- `DOOM`: input and the real 320x200 framebuffer sampled to 80x50
-- `WVM`, `WASM`, `TYPE`, `TABLE`, `CODE`: wasm32 decoder and machine
-- `RAM`, `IMAGE`: packed write-back memory and native checkpoint
-- `FS`, `LICENSE`, `README`: package map, hashes and in-sheet documentation
-
-## Verification
-
-- 102 reference-kernel assertions plus 25 legacy CPU/assembler checks
-- transaction packing/checksums and bank acknowledgement ordering
-- preemption, MMU protection, COW, fork/exec/wait and signal delivery
-- SFS mutation, journal rollback, links and `fsck`
-- file descriptions, proc/dev nodes, pipes, shell parsing and scheduled pipelines
-- versioned `SXE1` wasm process ABI and syscall/yield reasons
-- binary SHA-256 checks for the GPL engine and shareware IWAD
-- CI rejects every `*.gs` file
-
-## Build
+Use Node 22 or newer. Download Zig 0.14.1 from the URL in `pins.json`, verify its SHA-256, and set `SHEET_CC` to its executable.
+The default Windows path is `../tools/zig-x86_64-windows-0.14.1/zig.exe`.
 
 ```sh
-npm i wabt
-node os.mjs test
-node sheet.mjs test
-node --max-old-space-size=4096 sheet.mjs build SheetOS.xlsx
+node rv.mjs test
+node ins.mjs test
+node f.mjs test
+node view/io.test.mjs
+node build.mjs test
+node build.mjs doom
+node build.mjs build
+node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 ```
 
-The source stays small on purpose: `sheet.mjs` builds the workbook and lower CPU, `os.mjs` is the Unix contract/reference kernel/formula compiler, and `wasm.mjs` is the WebAssembly decoder/interpreter/formula compiler.
+`boot.mjs` is explicitly a reference test, not the production spreadsheet runtime.
+Guest images and their hashes are written to `outputs/rv`.
+The workbook authoring command `node f.mjs bench outputs/code23/Bench.xlsx` additionally needs `@oai/artifact-tool`; it is not a runtime dependency of the guest or viewer.
 
-The execution model was inspired by [Freak in the Sheets](https://devpost.com/software/freak-in-the-sheets-7jl542) and its [published source](https://github.com/kognise/freak-in-the-sheets). The DOOM engine is [wasmdoom](https://github.com/theMagicalKarp/wasmdoom) at commit `dd321b50b89b5085698cfbf2ff01b2f741da8206`. The workbook includes only the redistributable DOOM v1.9 shareware Episode 1 IWAD.
+The pinned xv6 source is in `sys/xv6`, with its MIT license and source layout retained.
+The port adds large files, seek, rename, virtual time, framebuffer/input devices, and disables allocator debug poisoning.
+The pinned doomgeneric source is in `sys/doom` under its original GPL license.
+The first engine build has no audio. The existing shareware IWAD remains separate game data.
+
+## Peripheral
+
+Serve `view/` as static files. Configure a Google OAuth web client with that site's origin, enable the Sheets API, and enter the client ID and an editable machine spreadsheet URL.
+Tokens remain in browser memory. The client reads committed pixels and writes designated input/control ranges only.
+
+Movement: WASD or arrows. Fire: Ctrl or F. Use: Space or E. Enter starts; Escape opens the menu.
+Key combinations, held keys and focus-loss release are supported.
+The protocol, hardware boundary and milestone gates are documented in [machine.md](machine.md).
+
+## Legacy
+
+`os.mjs`, `sheet.mjs`, `wasm.mjs` and the old `SheetOS.xlsx` are preserved prototype material.
+Their shell-command dispatch, native game checkpoints and reference-only features are not evidence for the new OS.
+The project was inspired by [Freak in the Sheets](https://github.com/kognise/freak-in-the-sheets).
+The new kernel is derived from [MIT xv6](https://github.com/mit-pdos/xv6-riscv); the game port uses [doomgeneric](https://github.com/ozkl/doomgeneric).

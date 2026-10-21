@@ -1,4 +1,4 @@
-name: code22
+name: code23
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  code22:
+  code23:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -16,6 +16,39 @@ jobs:
           node-version: 22
       - run: node os.mjs test
       - run: node sheet.mjs test
+      - run: node rv.mjs test
+      - run: node ins.mjs test
+      - run: node f.mjs test
+      - run: node cpu.mjs test
+      - run: node mem.mjs test
+      - run: node view/io.test.mjs
+      - run: node build.mjs test
+      - run: node oracle.mjs test
+      - name: code23 compiler
+        run: |
+          curl -fsSL https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz -o /tmp/sheet-cc.tar.xz
+          echo "24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c  /tmp/sheet-cc.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sheet-cc.tar.xz -C /tmp
+      - name: code23 guest binaries
+        env:
+          SHEET_CC: /tmp/zig-x86_64-linux-0.14.1/zig
+        run: |
+          node build.mjs doom
+          node build.mjs build
+      - name: code23 independent kernel oracle
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-system-misc
+          node oracle.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code23-guest
+          path: |
+            outputs/rv/kernel.elf
+            outputs/rv/fs.img
+            outputs/rv/doom
+            outputs/rv/build.json
+            outputs/rv/qemu.json
       - run: echo "caa3d9152830738325d0b0b2b1448c4cef25edeed1e3a5f979f6c7bbfada1683  doom.wasm" | sha256sum -c -
       - run: echo "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771  doom1.wad" | sha256sum -c -
       - run: test -s SheetOS.xlsx
