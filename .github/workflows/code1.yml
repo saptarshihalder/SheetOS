@@ -25,10 +25,29 @@ jobs:
       - run: node mem.mjs test
       - run: node dev.mjs test
       - run: node view/io.test.mjs
+      - run: node frame.test.mjs
+      - name: Check overlapping memory operations
+        run: |
+          mkdir -p outputs
+          gcc -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/wordmem_test.c -o outputs/wordmem
+          outputs/wordmem
       - run: node build.mjs test
       - run: node oracle.mjs test
       - name: code25 build and cold boot
         run: bash setup.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Compare Excel formulas with RV64 and build workbooks
+        run: |
+          node excel/check.mjs
+          python3 -m pip install XlsxWriter==3.2.9
+          node excel/build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: excel-workbooks
+          path: outputs/excel/*.xlsx
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: code25-guest
