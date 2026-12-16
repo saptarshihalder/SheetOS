@@ -1,0 +1,211 @@
+{
+  "before": "3453d40",
+  "after": "a4d9b0e",
+  "compiler": "Zig 0.14.1",
+  "command": "doom -warp 1 1 -nosound -step",
+  "reference": {
+    "metric": "rv.mjs steps from reset",
+    "beforeShell": {
+      "steps": 6821002,
+      "kernelSha256": "10af981c15726265979886a3446ff1bd67e9c09d8c55e726316d07b639dda530",
+      "diskSha256": "a23bbdce863faa685ebe4348ff6bc126cb9f15d47df3bf6582e4721d9de8512b"
+    },
+    "afterShell": {
+      "steps": 1785024,
+      "kernelSha256": "9bfc1b4518e8a6cf3cdb6cf16ebb381da38f8f43ccf91ef6580662bc4ef4b729",
+      "diskSha256": "b94e444e500e96978cc2e0bd9858700c8b04f02e64869e1027c3668207f3aa71"
+    },
+    "afterFirstFrame": {
+      "steps": 47735500,
+      "kernelSha256": "9bfc1b4518e8a6cf3cdb6cf16ebb381da38f8f43ccf91ef6580662bc4ef4b729",
+      "diskSha256": "b94e444e500e96978cc2e0bd9858700c8b04f02e64869e1027c3668207f3aa71",
+      "rgbaSha256": "b0b061664cd7fe320d0e014c4a3efe4906a48a8dccc78262ca325e2e8323bb55"
+    }
+  },
+  "qemu": {
+    "version": "10.0.13",
+    "metric": "QEMU TCG instruction dispatches",
+    "baselineChange": "Added the same -step switch for singletics and disabled the wipe in that mode. See README.md.",
+    "before": {
+      "kernelSha256": "10af981c15726265979886a3446ff1bd67e9c09d8c55e726316d07b639dda530",
+      "diskSha256": "ff28a1d583fa946583c032d9cca4481c0a1fa50eae3cc7ab457f2787c7f77002",
+      "doomSha256": "002f3082f5823d546cb73497cec6585b8ec3095c013d1e3a5e4cba515a738377",
+      "shell": 6846307,
+      "shellToFirstFrame": 156539097,
+      "laterMean": 10202651.25
+    },
+    "after": {
+      "kernelSha256": "9bfc1b4518e8a6cf3cdb6cf16ebb381da38f8f43ccf91ef6580662bc4ef4b729",
+      "diskSha256": "b94e444e500e96978cc2e0bd9858700c8b04f02e64869e1027c3668207f3aa71",
+      "doomSha256": "6215a1ba2e1e765f6473aa640c42b823636fda15748d986b73df8f1350c7d812",
+      "shell": 1809749,
+      "shellToFirstFrame": 47094729,
+      "laterMean": 1590337.5
+    },
+    "frames": [
+      {
+        "frame": 1,
+        "ticks": 2,
+        "before": 156539097,
+        "after": 47094729,
+        "beforeKernel": 140473800,
+        "afterKernel": 35046772,
+        "rgbaSha256": "b0b061664cd7fe320d0e014c4a3efe4906a48a8dccc78262ca325e2e8323bb55"
+      },
+      {
+        "frame": 2,
+        "ticks": 1,
+        "before": 10204973,
+        "after": 1587480,
+        "beforeKernel": 6188590,
+        "afterKernel": 243252,
+        "rgbaSha256": "68d126bc44daf1be1f6eb1fe07194838cd87081f2e6dc75905aab773445b2270"
+      },
+      {
+        "frame": 3,
+        "ticks": 1,
+        "before": 10186865,
+        "after": 1585811,
+        "beforeKernel": 6170912,
+        "afterKernel": 242014,
+        "rgbaSha256": "68d126bc44daf1be1f6eb1fe07194838cd87081f2e6dc75905aab773445b2270"
+      },
+      {
+        "frame": 4,
+        "ticks": 1,
+        "before": 10198986,
+        "after": 1582102,
+        "beforeKernel": 6182865,
+        "afterKernel": 238136,
+        "rgbaSha256": "b5f70639ff248b06c56976a2289028ca87a5df04024216215105b3f5e3cbbe57"
+      },
+      {
+        "frame": 5,
+        "ticks": 1,
+        "before": 10204495,
+        "after": 1587001,
+        "beforeKernel": 6188590,
+        "afterKernel": 243252,
+        "rgbaSha256": "b5f70639ff248b06c56976a2289028ca87a5df04024216215105b3f5e3cbbe57"
+      },
+      {
+        "frame": 6,
+        "ticks": 1,
+        "before": 10198728,
+        "after": 1585722,
+        "beforeKernel": 6182865,
+        "afterKernel": 242014,
+        "rgbaSha256": "b5f70639ff248b06c56976a2289028ca87a5df04024216215105b3f5e3cbbe57"
+      },
+      {
+        "frame": 7,
+        "ticks": 1,
+        "before": 10200089,
+        "after": 1587082,
+        "beforeKernel": 6182865,
+        "afterKernel": 242014,
+        "rgbaSha256": "1b28a65bd0aa02e606c035cd75d44f85d7680eb1bd2644eeae2c7dfc60039416"
+      },
+      {
+        "frame": 8,
+        "ticks": 1,
+        "before": 10200073,
+        "after": 1590251,
+        "beforeKernel": 6179681,
+        "afterKernel": 242014,
+        "rgbaSha256": "0dcabb315fadf66b8938be4f48a5d5dd2f74e403970006770f89599bef000a65"
+      },
+      {
+        "frame": 9,
+        "ticks": 1,
+        "before": 10203329,
+        "after": 1589300,
+        "beforeKernel": 6182865,
+        "afterKernel": 240990,
+        "rgbaSha256": "4bee53544432d040ffc82d550db23824204c64ce229838914fcd57badd0e12f4"
+      },
+      {
+        "frame": 10,
+        "ticks": 1,
+        "before": 10210030,
+        "after": 1595999,
+        "beforeKernel": 6182865,
+        "afterKernel": 240990,
+        "rgbaSha256": "f27f08e07f295019210a35fd6e9a38a472567128c8d7291fe3d674134d30f17a"
+      },
+      {
+        "frame": 11,
+        "ticks": 1,
+        "before": 10209230,
+        "after": 1596223,
+        "beforeKernel": 6182865,
+        "afterKernel": 242014,
+        "rgbaSha256": "e428702a5c37a03ea9379e2de97608255e8eb3d7b9c37a6412a02cf79086bd2b"
+      },
+      {
+        "frame": 12,
+        "ticks": 1,
+        "before": 10211618,
+        "after": 1594734,
+        "beforeKernel": 6182865,
+        "afterKernel": 238136,
+        "rgbaSha256": "5cb9322decf6ce2cbdbf17efd066365fc9af3eca0f8e7958921d782a359b0fd1"
+      },
+      {
+        "frame": 13,
+        "ticks": 1,
+        "before": 10203399,
+        "after": 1602345,
+        "beforeKernel": 6170912,
+        "afterKernel": 242014,
+        "rgbaSha256": "c0913ff48b7b1b4b49cb17726f5bbdefd3a186772deb9d8c6d6de7aee8cbb7b4"
+      }
+    ],
+    "repeat": {
+      "before": {
+        "kernelSha256": "e72e3e5b4ca6c5ac07ecf8f4c76e5167d7ef294dd609a927a3ad29b96376ab95",
+        "diskSha256": "6cb5b21c45599e438a20281440d21259e5a2f621902385533d7d79aa5a4cba58",
+        "shell": 6724277,
+        "shellToFirstFrame": 153543378,
+        "laterMean": 10203609.166666666,
+        "frameDispatches": [
+          153543378,
+          10199248,
+          10198818,
+          10198986,
+          10204495,
+          10204453,
+          10197290,
+          10200458,
+          10200146,
+          10209199,
+          10208399,
+          10199665,
+          10222153
+        ]
+      },
+      "after": {
+        "kernelSha256": "9bfc1b4518e8a6cf3cdb6cf16ebb381da38f8f43ccf91ef6580662bc4ef4b729",
+        "diskSha256": "b94e444e500e96978cc2e0bd9858700c8b04f02e64869e1027c3668207f3aa71",
+        "shell": 1800684,
+        "shellToFirstFrame": 47093731,
+        "laterMean": 1590490,
+        "frameDispatches": [
+          47093731,
+          1588504,
+          1584788,
+          1584955,
+          1585763,
+          1581844,
+          1589344,
+          1589227,
+          1589299,
+          1597024,
+          1595200,
+          1597587,
+          1602345
+        ]
+      }
+    }
+  }
+}

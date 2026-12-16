@@ -10,6 +10,16 @@ The virtual timebase is 10,000,000 ticks per virtual second, matching QEMU virt.
 
 CPU state, page writes, page-table A/D changes, device queues, interrupt state and disk writes belong to one epoch. Readers use the committed version. Prepare writes, collect real bank acknowledgements, then publish the new epoch. A repeated pulse is idempotent. Faulting instructions discard their uncommitted changes before committing the trap. Disk completion follows committed DMA/status/used-ring writes. WFI advances virtual time to interrupt delivery; PAUSE stops virtual time. Save/reopen must recover the last committed epoch.
 
+## Excel early boot
+
+[The Excel build](excel/README.md) translates a subset of the RV64 kernel from the same ELF. It uses the first 8 MiB of physical memory and an ordered chain of formula results. It stops at the first call to `kvmmap`. Each recalculation starts from reset. There is no persistent epoch, disk or MMU in this workbook yet.
+
+## Guest framebuffer
+
+The QEMU and reference machines read `sheet_io` from guest RAM. For a published frame, read the version at byte 4 and the front bank at byte 24. The bank starts at byte `816 + front * 256000`. Version 1 contains 256,000 RGBA bytes. Version 2 contains 64,000 row-major indices and 256 four-byte RGBA entries with guest gamma correction already applied. The bank stride stays the same.
+
+Validate the Adler-32 at byte 28 over the entire packet, including the palette in version 2. Expand the indices for display and hash the resulting RGBA bytes when comparing versions. Read a stable sequence number and acknowledge the frame only after validation. This changes the internal guest transport. The Google Sheets browser protocol below still carries RGBA.
+
 ## Browser peripheral
 
 The client reads `OUT!A1:O1`, `OUT!A2:A126` and `OUT!B2`. The header is version, boot ID, frame ID, width, height, RGBA8, chunk count, byte count, Adler-32 hex, input ack, pulse ack, state, cycles, guest ticks, UART ack. Each pixel chunk is 2048 bytes represented as 4096 hex characters. OUT!B2 is committed UART text. Every frame remains immutable until acknowledged. A decoder checks all lengths, dimensions and the checksum before presenting it.

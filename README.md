@@ -1,9 +1,13 @@
 # SheetOS
 
-A Unix-like RISC-V guest built from xv6. The kernel and the DOOM port run under QEMU. The Google Sheets formula CPU is still under development.
+SheetOS is a single-hart RV64 port of MIT's xv6 Unix. The full shell and DOOM run under QEMU and the reference emulator. The Excel workbook now runs the first **4,828 kernel instructions** through allocation and clearing of the first page table. It stops at `kvmmap`, before paging, the shell or DOOM.
 
-No Apps Script executes the machine. The browser is a monitor and keyboard.
-The new execution target is single-hart RISC-V with a compiled xv6 kernel and ordinary userspace ELF executables.
+## Try the Excel workbooks
+
+- [SheetOS-Boot.xlsx](excel/SheetOS-Boot.xlsx) translates the compiled kernel into named Excel formulas. Open the file in desktop Microsoft 365 and press F9. Try changing the first banner byte in `Console!B19` and switching page filling off in `Timing!B24`.
+- [SheetOS-Probe.xlsx](excel/SheetOS-Probe.xlsx) measures a fixed RV32I loop and tests whether a circular counter survives a save and reopen. Open it separately because iteration settings can affect other workbooks.
+
+Both files are macro-free. The formulas have been checked against the reference CPU and the saved files recalculated in Aspose.Cells. Desktop Excel timings and save/reopen behavior remain unverified. [Workbook guide, test procedure and measurements](excel/README.md).
 
 ## Open in the cloud
 
@@ -11,7 +15,7 @@ The new execution target is single-hart RISC-V with a compiled xv6 kernel and or
 
 Run `node play.mjs serve` and open port **8080** from the Ports panel in a browser tab. Keep it private. This is one shared guest console per server. Click **Play DOOM** to start E1M1, or type `help`, `ps`, `ls /bin` or `check`. Click the canvas for keyboard focus. W/S move, A/D turn, F fires, E uses, Escape opens the menu, Enter selects, and Y/N confirm or cancel. Ctrl+C in the host terminal ends the test session. The test disk is disposable.
 
-The browser receives completed RGBA pixels and sends keys and shell input. The QEMU process runs in the development environment. This is an independent reference machine. The production target remains formula execution in Sheets.
+The browser receives completed RGBA pixels and sends keys and shell input. The QEMU process runs in the development environment. This is an independent reference machine. The spreadsheet targets use worksheet formulas for execution.
 
 [Actions](https://github.com/saptarshihalder/SheetOS/actions/workflows/code1.yml) runs the same setup. The `code25-guest` artifact contains the kernel, disk, DOOM ELF, build hashes, kernel test log, input and frame trace, and final raw RGBA frame. These outputs can always be rebuilt. Push changes before deleting a Codespace.
 
@@ -38,7 +42,8 @@ It displays a transfer test pattern, not DOOM. Raw measurements and limits are i
 Built and tested separately on the host:
 
 - A transactional RV64 reference emulator: integer instructions, privilege, traps, Sv39, timer interrupts, UART, PLIC and virtio block.
-- The compiled xv6 kernel reached its shell after 19,150,045 reference-machine steps.
+- The compiled xv6 kernel reached its shell after 1,785,024 reference-machine steps, down from 6,821,002 at `3453d40`.
+- In a controlled QEMU run, the average cost of a gameplay frame fell from 10.20 million to 1.59 million instruction dispatches. All 13 expanded frame hashes matched [the baseline](excel/measurements.json).
 - A 64 MiB disk with large-file support and a compiled userspace environment.
 - A cold QEMU boot runs doomgeneric as a RISC-V ELF through the ordinary shell and loads the shareware WAD from the guest disk. The test sends key presses through the keyboard mailbox, verifies position, direction and ammunition changes, checks complete frames and releases all keys.
 - Compiled `help` lists the installed programs. `ps` reads a kernel snapshot of process state, timer ticks and address-space size. Shell commands fall back to /bin, and >> appends under the inode lock.
@@ -65,6 +70,7 @@ node rv.mjs test
 node ins.mjs test
 node f.mjs test
 node view/io.test.mjs
+node frame.test.mjs
 node build.mjs test
 node cpu.mjs test
 node mem.mjs test
@@ -72,6 +78,7 @@ node dev.mjs test
 node oracle.mjs test
 node build.mjs doom
 node build.mjs build
+node excel/check.mjs
 node play.mjs
 node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 ```
