@@ -444,6 +444,12 @@ scheduler(void)
 
     int found = 0;
     for (p = proc; p < &proc[NPROC]; p++) {
+#if NCPU == 1
+      // Interrupts are off throughout this scan. On one hart only this
+      // scheduler can run, so skip locking slots we cannot schedule.
+      if (p->state != RUNNABLE)
+        continue;
+#endif
       acquire(&p->lock);
       if (p->state == RUNNABLE) {
         // Switch to chosen process.  It is the process's job
@@ -578,7 +584,16 @@ wakeup(void *chan)
 {
   struct proc *p;
 
+#if NCPU == 1
+  // One interrupt exclusion covers all channel tests on one hart.
+  // A prepared waiter may still be RUNNING. Match chan, not just state.
+  push_off();
+#endif
   for (p = proc; p < &proc[NPROC]; p++) {
+#if NCPU == 1
+    if (p->chan != chan)
+      continue;
+#endif
     acquire(&p->lock);
     if (p->chan == chan) {
       // If the process is waiting for wakeups on this channel,
@@ -586,13 +601,16 @@ wakeup(void *chan)
       p->chan = 0;
 
       // If this waiting process has gotten so far as to actually
-      // go to sleep, also set it back to RUNNING.
+      // go to sleep, also set it back to RUNNABLE.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
       }
     }
     release(&p->lock);
   }
+#if NCPU == 1
+  pop_off();
+#endif
 }
 
 // Kill the process with the given pid.

@@ -178,7 +178,6 @@ free_desc(int i)
   disk.desc[i].flags = 0;
   disk.desc[i].next = 0;
   disk.free[i] = 1;
-  wakeup(&disk.free[0]);
 }
 
 // free a chain of descriptors.
@@ -293,6 +292,9 @@ virtio_disk_rw(struct buf *b, int write)
 
   disk.info[idx[0]].b = 0;
   free_chain(idx[0]);
+  // Wake once per returned chain. A failed alloc3_desc never drops the
+  // disk lock and simply restores the original number of free slots.
+  wakeup(&disk.free[0]);
 
   release(&disk.vdisk_lock);
 }

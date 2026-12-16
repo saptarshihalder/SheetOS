@@ -1,6 +1,7 @@
 // Long-term locks for processes
 struct sleeplock {
   uint locked;        // Is the lock held?
+  uint waiters;       // Count includes prepared sleepers, protected by lk
   struct spinlock lk; // spinlock protecting this sleep lock
 
   // For debugging:
