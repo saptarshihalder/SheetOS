@@ -17,6 +17,7 @@ SECTIONS
     *(trampsec)
     . = ALIGN(0x1000);
     ASSERT(. - _trampoline == 0x1000, "error: trampoline larger than one page");
+    . = ALIGN(0x200000);
     PROVIDE(etext = .);
   }
 

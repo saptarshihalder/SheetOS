@@ -47,7 +47,7 @@ export class RV {
     }
     return mode===3
   }
-  translate(va,kind,n=1){
+  translate(va,kind,n=1,dirty=true){
     va=U(va);let ms=this.csr.get(0x300)||0n,eff=this.mode
     if(kind!=='x'&&this.mode===3&&(ms&bit(17)))eff=Number(ms>>11n&3n)
     let cause=kind==='x'?1:kind==='w'?7:5,pfault=kind==='x'?12:kind==='w'?15:13,pa=va,satp=this.csr.get(0x180)||0n
@@ -63,10 +63,10 @@ export class RV {
           if(eff===0&&!u||eff===1&&u&&(kind==='x'||!(ms&bit(18))))throw new Fault(pfault,va)
           if(kind==='x'&&!x||kind==='w'&&!w||kind==='r'&&!r&&!(x&&(ms&bit(19))))throw new Fault(pfault,va)
           let ppn=pte>>10n,low=level*9;if(ppn&mask(low))throw new Fault(pfault,va)
-          if(!(pte&64n)||kind==='w'&&!(pte&128n)){
+          if(!(pte&64n)||kind==='w'&&dirty&&!(pte&128n)){
             if(!((this.csr.get(0x30a)||0n)&bit(61)))throw new Fault(pfault,va)
             if(!this.pmp(at,8,true,false,eff))throw new Fault(cause,va)
-            this.write(at,8,pte|64n|(kind==='w'?128n:0n))
+            this.write(at,8,pte|64n|(kind==='w'&&dirty?128n:0n))
           }
           pa=(ppn<<12n)|(va&mask(12+low));leaf=true;break
         }
@@ -191,7 +191,7 @@ export class RV {
       else if(f7===0){if(f3===0)v=ua+ub;else if(f3===1)v=ua<<sh;else if(f3===5)v=ua>>sh;else if(!word&&f3===2)v=BigInt(sa<sb);else if(!word&&f3===3)v=BigInt(ua<ub);else if(!word&&f3===4)v=ua^ub;else if(!word&&f3===6)v=ua|ub;else if(!word&&f3===7)v=ua&ub;else bad()}
       else if(f7===32){if(f3===0)v=ua-ub;else if(f3===5)v=sa>>sh;else bad()}else bad();if(word)v=W(v)
     }
-    else if(op===0x2f){if(f3!==2&&f3!==3)bad();let n=f3===2?4:8,fn=ins>>>27,pa=this.translate(a,fn===2?'r':'w',n);if(a%BigInt(n))throw new Fault(fn===2?4:6,a)
+    else if(op===0x2f){if(f3!==2&&f3!==3)bad();let n=f3===2?4:8,fn=ins>>>27,pa=this.translate(a,fn===2?'r':'w',n,fn!==3);if(a%BigInt(n))throw new Fault(fn===2?4:6,a)
       if(fn===2){if(rs2)bad();v=this.access(a,n,'r');this.res={a:pa,n}}
       else if(fn===3){let yes=this.res&&this.res.a===pa&&this.res.n===n;this.res=null;if(yes)this.access(a,n,'w',b);v=yes?0n:1n}
       else{let old;try{old=this.access(a,n,'r')}catch(e){if(e instanceof Fault)e.cause=e.cause===13?15:e.cause===5?7:e.cause;throw e}let bv=b&mask(n*8),val;if(fn===0)val=old+bv;else if(fn===1)val=bv;else if(fn===4)val=old^bv;else if(fn===8)val=old|bv;else if(fn===12)val=old&bv;else if(fn===16)val=sext(old,n*8)<sext(bv,n*8)?old:bv;else if(fn===20)val=sext(old,n*8)>sext(bv,n*8)?old:bv;else if(fn===24)val=old<bv?old:bv;else if(fn===28)val=old>bv?old:bv;else bad();this.access(a,n,'w',val);v=old}if(n===4&&fn!==3)v=W(v)
@@ -238,6 +238,7 @@ export function tests(){
   t.csrWrite(0x3b0,0x3fffffffffffffn,false);t.csrWrite(0x3a0,15n,false);t.csrWrite(0x302,1n<<8n,false);t.csrWrite(0x105,BASE+0x300n,false);t.mode=0;t.pc=BASE+0x200n;put(t,0x00000073);eq(t.mode,1);eq(t.csrRead(0x142),8n);eq(t.csrRead(0x141),BASE+0x200n)
   t.csrWrite(0x30a,bit(63)|bit(61),false);t.csrWrite(0x306,2n,false);t.csrWrite(0x303,bit(5),false);t.csrWrite(0x304,bit(5),false);t.csrWrite(0x300,bit(1),false);t.csrWrite(0x14d,t.time+2n,false);put(t,0x10500073);ok(t.wfi);let tr=t.step();eq(tr.trap.cause,5);eq(tr.trap.irq,true);eq(t.wfi,false)
   let v=new RV({ram:16<<20,disk:1<<20});v.csrWrite(0x3b0,0x3fffffffffffffn);v.csrWrite(0x3a0,15n);v.csrWrite(0x30a,bit(61));let root=BASE+0x1000n,l1=BASE+0x2000n,l0=BASE+0x3000n,page=BASE+0x4000n;v.write(root,8,(l1>>12n)<<10n|1n);v.write(l1,8,(l0>>12n)<<10n|1n);v.write(l0+8n,8,(page>>12n)<<10n|31n);v.csrWrite(0x180,(8n<<60n)|(root>>12n));v.mode=0;v.access(0x1000n,8,'w',0xabcdef1234567890n);eq(v.access(0x1000n,8,'r'),0xabcdef1234567890n);eq(v.read(l0+8n,8)&192n,192n);assert.throws(()=>v.access(0x2000n,8,'r'),e=>e.cause===13);count++;v.mode=1;assert.throws(()=>v.access(0x1000n,4,'x'),e=>e.cause===12);count++;v.csrWrite(0x300,bit(18),false);eq(v.access(0x1000n,8,'r'),0xabcdef1234567890n)
+  v.mode=0;v.res=null;v.write(l0+8n,8,(page>>12n)<<10n|95n);v.x[1]=0x1000n;v.x[2]=17n;v.begin();v.execute(r(0x2f,3,3,1,2,12));let failedsc=v.commit();eq(v.x[3],1n);eq(v.read(l0+8n,8)&128n,0n);eq(failedsc.stores.length,0);v.res={a:page,n:8};v.begin();v.execute(r(0x2f,3,3,1,2,12));v.commit();eq(v.x[3],0n);eq(v.read(l0+8n,8)&128n,128n);eq(v.read(page,8),17n)
   let p=new RV({ram:16<<20,disk:1<<20});p.write(0x10000001n,1,1n);p.write(0xc000028n,4,3n);p.write(0xc002080n,4,1024n);p.input('A');eq(p.claim(1,false),10);eq(p.read(0xc201004n,4),10n);eq(p.claim(1,false),0);eq(p.read(0x10000000n,1),65n);p.write(0xc201004n,4,10n);eq(p.claim(1,false),0);p.write(0x10000000n,1,66n);eq(p.output,'B')
   let z=p.dev.virt;Object.assign(z,{desc:BASE+0x1000n,avail:BASE+0x2000n,used:BASE+0x3000n,num:8,ready:1,status:4,notify:true});let hdr=BASE+0x4000n,data=BASE+0x5000n,status=BASE+0x6000n,desc=(j,a,n,f,next)=>{let q=z.desc+BigInt(j*16);p.write(q,8,a);p.write(q+8n,4,BigInt(n));p.write(q+12n,2,BigInt(f));p.write(q+14n,2,BigInt(next))};desc(0,hdr,16,1,1);desc(1,data,512,3,2);desc(2,status,1,2,0);p.write(hdr,4,0n);p.write(hdr+8n,8,0n);p.write(z.avail+2n,2,1n);p.disk.write(0,4,0x12345678n);p.begin();p.service();eq(p.read(data,4),0x12345678n);eq(p.read(status,1),0n);eq(p.read(z.used+2n,2),1n);eq(z.irq,1);p.abort();eq(p.read(data,4),0n);eq(p.dev.virt.last,0);p.begin();p.service();p.commit();eq(p.read(data,4),0x12345678n)
   let snap=p.snapshot(),copy=new RV({ram:16<<20,disk:1<<20}).restore(JSON.parse(JSON.stringify(snap)));eq(copy.snapshot(),snap);copy.begin();copy.write(BASE+7n,1,255n);copy.abort();eq(copy.snapshot(),snap)

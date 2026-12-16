@@ -58,8 +58,27 @@ kvmmake(void)
 void
 kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
 {
-  if (mappages(kpgtbl, va, sz, pa, perm) != 0)
-    panic("kvmmap");
+  const uint64 big = 1L << 21;
+  while (sz) {
+    if ((va | pa) % big == 0 && sz >= big) {
+      pte_t *top = &kpgtbl[PX(2, va)];
+      if (!(*top & PTE_V)) {
+        pagetable_t child = kalloc();
+        if (!child) panic("kvmmap alloc");
+        memset(child, 0, PGSIZE);
+        *top = PA2PTE(child) | PTE_V;
+      }
+      if (*top & (PTE_R | PTE_W | PTE_X)) panic("kvmmap level");
+      pte_t *leaf = &((pagetable_t)PTE2PA(*top))[PX(1, va)];
+      if (*leaf & PTE_V) panic("kvmmap remap");
+      *leaf = PA2PTE(pa) | perm | PTE_V;
+      va += big; pa += big; sz -= big;
+    } else {
+      uint64 n = sz < PGSIZE ? sz : PGSIZE;
+      if (mappages(kpgtbl, va, n, pa, perm) != 0) panic("kvmmap");
+      va += n; pa += n; sz -= n;
+    }
+  }
 }
 
 // Initialize the kernel_pagetable, shared by all CPUs.

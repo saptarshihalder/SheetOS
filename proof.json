@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-19",
-  "branch": "code23",
+  "date": "2026-10-22",
+  "branch": "code24",
   "spreadsheet": "https://docs.google.com/spreadsheets/d/1KnM3yHAQGN9sHvVsItiGV1Ed6oKPWGE_gfBMgRtFfPw/edit",
   "live": {
     "arithmetic": {
@@ -107,6 +107,28 @@
           ]
         ]
       }
+    }
+  },
+  "code24": {
+    "liveCpuState": {"cases":82,"passed":82,"coverage":"Full committed register/CSR/trap state and prepared write records: RV64IM/A, M/S/U, Sv39, Sstc and device-bus integration."},
+    "liveMemoryTransactions": {"cases":42,"passed":42},
+    "liveSv39": {"cases":44,"passed":44},
+    "liveDevices": {"cases":80,"passed":80},
+    "connectedMachine": {
+      "url":"https://docs.google.com/spreadsheets/d/1XSplsKdd6Z805LaabTdiiamy1dESfD_i4sU_bW8Gd78/edit",
+      "program":["AUIPC x1,0","ADDI x2,x0,42","SD x2,256(x1)","LD x3,256(x1)","ADD x4,x3,x2","WFI"],
+      "committedEpoch":6,"committedPulse":6,"instructionsRetired":6,"x2":"42~0","x3":"42~0","x4":"84~0","ram256":"2A00000000000000","waiting":true,
+      "note":"An 8 KiB integration fixture, not the kernel. Further recalculation may be required to drain P/C phases. The committed-pulse acknowledgement is authoritative."
+    },
+    "independentKernel": {
+      "oracle":"QEMU 8.2.2",
+      "run":"https://github.com/saptarshihalder/sheetOS-1/actions/runs/39575953914",
+      "commit":"be08aa38e30d266eaa8452c8ef8b3938c6108449",
+      "referenceOnly":true,"ok":true,"ms":1623,"libcChecks":377,
+      "kernelSha256":"d47fa23246f311cf51493dfa50102cdc0bc6aa5275c9124c3516c76fb983ad74",
+      "diskSha256":"a75d1eeea55ada32916d0ccf7d9e5a762252bb0dc5cf83134bb89346be9a9712",
+      "tests":["libc format, heap, stdio","non-yielding child preemption","invalid-memory process isolation","large file, seek, truncate","inherited descriptors, blocking pipe, EOF","rename and ordinary ELF exec"],
+      "note":"This independent test does not establish a spreadsheet kernel boot. Later sparse-allocator and superpage changes need a fresh run."
     }
   },
   "limits": {

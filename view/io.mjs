@@ -20,7 +20,7 @@ export class Input{
   key(code,down){const key=keyMap[code];if(!key)return false;if(down){if(this.codes.has(code))return true;this.codes.add(code);if(!this.down.has(key)){this.down.add(key);this.push('down',key)}}else{this.codes.delete(code);if(![...this.codes].some(c=>keyMap[c]===key)&&this.down.delete(key))this.push('up',key)}return true}
   reset(){this.codes.clear();this.down.clear();if(this.events.length>=1024)this.events=[];this.push('reset')}
   accept(f){if(f.boot!==this.boot)this.resetBoot(f.boot);if(f.inputAck<this.ack||f.inputAck>this.seq)throw Error('Invalid keyboard acknowledgement');this.ack=f.inputAck;this.events=this.events.filter(e=>e[0]>this.ack);this.uart=this.uart.filter(e=>e.seq>f.uartAck)}
-  text(s){const b=new TextEncoder().encode(s);if(b.length>512)throw Error('Console input is limited to 512 bytes');if(this.uart.length>=32)throw Error('Console input queue is full');this.uart.push({seq:++this.uartSeq,hex:[...b].map(x=>x.toString(16).padStart(2,'0')).join('')})}
+  text(s){const b=new TextEncoder().encode(s);if(b.length>512)throw Error('Console input is limited to 512 bytes');if(this.uart.length>=32)throw Error('Console input queue is full');this.uart.push({seq:++this.uartSeq,hex:[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()})}
   write(f){const events=this.events.slice(0,64),last=events.at(-1)?.[0]||this.ack,mask=[...this.down].reduce((v,k)=>v|(1<<(k-1)),0),u=this.uart[0];return {valueInputOption:'RAW',data:[{range:'IN!A1:J1',values:[[1,this.boot,f.pulseAck+1,f.id,last,mask,events.length,u?.seq||0,u?.hex||'',this.control]]},{range:'IN!A3:C66',values:Array.from({length:64},(_,i)=>events[i]||[0,'',0])}]}}
 }
 export class Link{

@@ -174,10 +174,9 @@ clockintr()
   }
 
   // ask for the next timer interrupt. this also clears
-  // the interrupt request. 1000000 is about a tenth
-  // of a second.
+  // the interrupt request.
   sheetpoll();
-  w_stimecmp(r_time() + 10000);
+  w_stimecmp(r_time() + TIMER_TICKS);
 }
 
 // check if it's an external interrupt or software interrupt,

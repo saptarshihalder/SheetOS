@@ -9,7 +9,7 @@
 uint64
 sys_clockms(void)
 {
-  return r_time() / 1000;
+  return r_time() / (TIMEBASE / 1000);
 }
 #include "vm.h"
 

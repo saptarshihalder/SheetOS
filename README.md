@@ -13,6 +13,9 @@ Verified inside Google Sheets:
 
 - 119 exact 64-bit arithmetic cases.
 - 136 decoded RV64I/M integer instruction cases.
+- 82 complete CPU-state cases, including Sv39, traps, atomics, timer interrupts and device operations.
+- 44 page-translation and 42 memory-transaction cases, plus 80 device-bus cases.
+- A connected six-instruction formula machine stored and reloaded RAM, added the result, and entered WFI with six committed retirements.
 - 4096-byte page retention and writes.
 - Repeated clock pulses are idempotent; pause retains execution state.
 - A complete 320x200 RGBA framebuffer was read back: 256,000 bytes across 125 chunks, with a matching checksum.
@@ -20,6 +23,7 @@ Verified inside Google Sheets:
 
 [Live hardware benchmark](https://docs.google.com/spreadsheets/d/1KnM3yHAQGN9sHvVsItiGV1Ed6oKPWGE_gfBMgRtFfPw/edit) (account access required).
 It displays a transfer test pattern, not DOOM. Raw measurements and limits are in [proof.json](proof.json).
+[Connected CPU integration fixture](https://docs.google.com/spreadsheets/d/1XSplsKdd6Z805LaabTdiiamy1dESfD_i4sU_bW8Gd78/edit) (8 KiB RAM, not an OS boot).
 
 Built and tested separately on the host:
 
@@ -27,11 +31,12 @@ Built and tested separately on the host:
 - The compiled xv6 kernel reached its shell after 19,150,045 reference-machine steps.
 - A 64 MiB disk with large-file support and a compiled userspace environment.
 - The real doomgeneric engine links as a RISC-V ELF executable against guest file, memory, time, display and input interfaces.
+- Independent QEMU cold boot passed 377 libc checks and the Unix guest suite: preemption, isolation, large files, seek, pipes, EOF and ordinary ELF execution. [CI evidence](https://github.com/saptarshihalder/sheetOS-1/actions/runs/39575953914).
 - A canvas peripheral with keyboard queues, complete-frame checksums, acknowledgements and quota backoff.
 
 Still required before claiming the full OS runs in Sheets:
 
-- Integrate the complete privileged CPU, MMU, bank commits and device bus into the live formula machine.
+- Validate the connected privileged CPU, MMU, bank commits and device bus at kernel scale; component tests are not a boot.
 - Cold-boot xv6 and its shell in that machine.
 - Execute the real Unix, recovery, isolation and DOOM replay tests there.
 - Publish the public template and configured viewer.
@@ -50,17 +55,22 @@ node ins.mjs test
 node f.mjs test
 node view/io.test.mjs
 node build.mjs test
+node cpu.mjs test
+node mem.mjs test
+node dev.mjs test
+node oracle.mjs test
 node build.mjs doom
 node build.mjs build
 node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 ```
 
 `boot.mjs` is explicitly a reference test, not the production spreadsheet runtime.
+`oracle.mjs` runs the same binaries under an independent QEMU CPU. Set `SHEET_QEMU` if it is not on PATH.
 Guest images and their hashes are written to `outputs/rv`.
 The workbook authoring command `node f.mjs bench outputs/code23/Bench.xlsx` additionally needs `@oai/artifact-tool`; it is not a runtime dependency of the guest or viewer.
 
 The pinned xv6 source is in `sys/xv6`, with its MIT license and source layout retained.
-The port adds large files, seek, rename, virtual time, framebuffer/input devices, and disables allocator debug poisoning.
+The port adds large files, seek, rename, virtual time and framebuffer/input devices. The current allocator lazily supplies untouched physical pages, retaining normal user-page zeroing; kernel mappings use 2 MiB leaves where possible. These reduce sparse-memory initialization work without moving guest execution out of Sheets.
 The pinned doomgeneric source is in `sys/doom` under its original GPL license.
 The first engine build has no audio. The existing shareware IWAD remains separate game data.
 

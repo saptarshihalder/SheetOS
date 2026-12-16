@@ -3,6 +3,6 @@
   "xv6": {"url":"https://github.com/mit-pdos/xv6-riscv","commit":"f780d7850765d74cbdcd1fff4b822d8829f7c9bd","path":"sys/xv6","license":"MIT"},
   "doomgeneric": {"url":"https://github.com/ozkl/doomgeneric","commit":"dcb7a8dbc7a16ce3dda29382ac9aae9d77d21284","license":"GPL-2.0"},
   "compiler": {"name":"zig","version":"0.14.1","target":"riscv64-freestanding-none","march":"rv64ima_zicsr_zifencei","cpu":"baseline_rv64+m+a+zicsr+zifencei-c-f-d","abi":"lp64","windows":"https://ziglang.org/download/0.14.1/zig-x86_64-windows-0.14.1.zip","sha256":"554f5378228923ffd558eac35e21af020c73789d87afeabf4bfd16f2e6feed2c","linux":"https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz","linuxSha256":"24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c"},
-  "machine": {"ram":134217728,"disk":67108864,"page":4096,"processes":16,"harts":1},
+  "machine": {"ram":134217728,"disk":67108864,"page":4096,"processes":16,"harts":1,"timebase":10000000,"timerTicks":100000},
   "video": {"width":320,"height":200,"format":"RGBA8","chunks":125,"chunkBytes":2048}
 }

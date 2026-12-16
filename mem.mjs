@@ -63,6 +63,38 @@ _mack,LAMBDA(_r,LET(_f,SPLIT(_r,",",FALSE,FALSE),_k,INDEX(_f,1,1),_p,VALUE(INDEX
 _mtfault,IF(NOT(_mtvalid),"invalid transaction",IF(_mpatches="","",TEXTJOIN(";",TRUE,MAP(_mrlist,LAMBDA(_r,IFERROR(LET(_ack,SPLIT(_mack(_r),"|",FALSE,FALSE),IF(AND(VALUE(INDEX(_ack,1,1))=_mid,INDEX(_ack,1,3)="F"),INDEX(_ack,1,4),"")),"")))))),
 _mtready,LAMBDA(_phase,IFERROR(AND(_mtvalid,OR(_phase="P",_phase="C",_phase="A"),IF(_mpatches="",TRUE,AND(MAP(_mrlist,LAMBDA(_r,LET(_ack,SPLIT(_mack(_r),"|",FALSE,FALSE),AND(VALUE(INDEX(_ack,1,1))=_mid,VALUE(INDEX(_ack,1,2))=_mbase+1,OR(INDEX(_ack,1,3)=_phase,AND(_phase="P",INDEX(_ack,1,3)="C")),INDEX(_ack,1,4)=""))))))),FALSE))`.replace(/\n/g,'')}
 
+export function overlay({read='_mr'}={}){return `
+_mro,LAMBDA(_k,_at,_n,_ov,IFERROR(LET(_base,${read}(_k,_at,_n),IF(OR(_ov="",_ov="-",NOT(REGEXMATCH(_base,"^[0-9]+~[0-9]+$"))),_base,
+REDUCE(_base,SPLIT(_ov,";",FALSE,FALSE),LAMBDA(_v,_r,LET(_f,SPLIT(_r,",",FALSE,FALSE),_rk,INDEX(_f,1,1),_start,VALUE(INDEX(_f,1,2))*4096+VALUE(INDEX(_f,1,3)),_hex,INDEX(_f,1,4),
+_bytes,MAKEARRAY(1,_n,LAMBDA(_row,_col,LET(_a,_at+_col-1,IF(AND(_rk=_k,_a>=_start,_a<_start+(LEN(_hex)-1)/2),HEX2DEC(MID(_hex,2+2*(_a-_start),2)),MOD(_lo(_shr(_v,8*(_col-1))),256))))),
+_mk(SUM(MAKEARRAY(1,MIN(_n,4),LAMBDA(_row,_col,INDEX(_bytes,1,_col)*256^(_col-1)))),IF(_n=8,SUM(MAKEARRAY(1,4,LAMBDA(_row,_col,INDEX(_bytes,1,_col+4)*256^(_col-1)))),0))))))),"FAULT~overlay"))`.replace(/\n/g,'')}
+
+export function translation({ramBytes=RAM}={}){return `
+_xbit,LAMBDA(_v,_n,MOD(_lo(_shr(_v,_n)),2)=1),
+_xram,LAMBDA(_p,_n,AND(_hi(_p)=0,_lo(_p)>=2147483648,_lo(_p)+_n<=${2147483648+ramBytes})),
+_xpmp,LAMBDA(_pa,_n,_kind,_eff,_cfg,_top,LET(_end,_add(_pa,_mk(_n,0)),_tor,MOD(QUOTIENT(_lo(_cfg),8),4)=1,_lock,BITAND(_lo(_cfg),128)<>0,_hit,AND(_tor,_lt(_pa,_top)),
+AND(NOT(_lt(_end,_pa)),IF(_hit,AND(NOT(_lt(_top,_end)),OR(AND(_eff=3,NOT(_lock)),BITAND(_lo(_cfg),SWITCH(_kind,"x",4,"w",2,1))<>0)),_eff=3)))),
+_xpatch,LAMBDA(_pa,_v,"r,"&TEXT(QUOTIENT(_lo(_pa)-2147483648,4096),"0")&","&TEXT(MOD(_lo(_pa),4096),"0")&",x"&TEXTJOIN("",FALSE,MAP(SEQUENCE(1,8,0),LAMBDA(_j,DEC2HEX(MOD(_lo(_shr(_v,8*_j)),256),2))))),
+_mx,LAMBDA(_va,_kind,_n,_mode,_ms,_satp,_cfg,_addr,_env,_dirty,_overlay,LET(
+_ac,SWITCH(_kind,"x",1,"w",7,5),_pf,SWITCH(_kind,"x",12,"w",15,13),_af,"FAULT!"&_ac&"!"&_va,_pagefault,"FAULT!"&_pf&"!"&_va,
+_eff,IF(AND(_mode=3,_kind<>"x",_xbit(_ms,17)),MOD(QUOTIENT(_lo(_ms),2048),4),_mode),_top,_shl(_addr,2),_satmode,QUOTIENT(_hi(_satp),268435456),
+_cfgbad,OR(_hi(_cfg)<>0,_lo(_cfg)>=256,BITAND(_lo(_cfg),96)<>0,AND(MOD(QUOTIENT(_lo(_cfg),8),4)<>0,MOD(QUOTIENT(_lo(_cfg),8),4)<>1)),
+_argsbad,OR(AND(_kind<>"x",_kind<>"r",_kind<>"w"),AND(_n<>1,_n<>2,_n<>4,_n<>8),AND(_eff<>0,_eff<>1,_eff<>3)),
+IF(_argsbad,"STOP!translation_arguments!-",IF(_cfgbad,"STOP!unsupported_pmp!-",IF(MOD(_lo(_va),_n)<>0,"FAULT!"&SWITCH(_kind,"x",0,"w",6,4)&"!"&_va,
+IF(OR(_eff=3,_satmode=0),IF(_xpmp(_va,_n,_kind,_eff,_cfg,_top),"OK!"&_va&"!-",_af),
+IF(_satmode<>8,"STOP!unsupported_satp!-",IF(NOT(OR(_hi(_va)<64,_hi(_va)>=4294967232)),_pagefault,
+REDUCE("W!"&_shl(_mk(_lo(_satp),MOD(_hi(_satp),4096)),12)&"!-",SEQUENCE(1,3,2,-1),LAMBDA(_walk,_level,
+IF(LEFT(_walk,2)<>"W!",_walk,LET(_table,INDEX(SPLIT(_walk,"!",FALSE,FALSE),1,2),_vpn,MOD(_lo(_shr(_va,12+9*_level)),512),_at,_add(_table,_mk(8*_vpn,0)),
+_ptaccess,AND(_xram(_at,8),_xpmp(_at,8,"r",_eff,_cfg,_top)),_pte,IF(_ptaccess,_mro("r",_lo(_at)-2147483648,8,_overlay),"0~0"),_pteok,REGEXMATCH(_pte,"^[0-9]+~[0-9]+$"),_p,IF(_pteok,_pte,"0~0"),
+_valid,_xbit(_p,0),_r,_xbit(_p,1),_w,_xbit(_p,2),_x,_xbit(_p,3),_u,_xbit(_p,4),_a,_xbit(_p,6),_d,_xbit(_p,7),_ppn,_shr(_p,10),_leaf,OR(_r,_x),
+_permission,AND(NOT(AND(_eff=0,NOT(_u))),NOT(AND(_eff=1,_u,OR(_kind="x",NOT(_xbit(_ms,18))))),SWITCH(_kind,"x",_x,"w",_w,OR(_r,AND(_x,_xbit(_ms,19))))),
+_superok,_lo(_and(_ppn,_mk(2^(9*_level)-1,0)))=0,_pa,_or(_shl(_ppn,12),_and(_va,_mk(2^(12+9*_level)-1,0))),
+_needD,AND(_kind="w",_dirty,NOT(_d)),_needAD,OR(NOT(_a),_needD),_adok,OR(NOT(_needAD),_xbit(_env,61)),
+_ptwrite,OR(NOT(_needAD),_xpmp(_at,8,"w",_eff,_cfg,_top)),_targetok,_xpmp(_pa,_n,_kind,_eff,_cfg,_top),
+IF(NOT(_ptaccess),_af,IF(NOT(_pteok),"STOP!memory_bank_fault!-",IF(OR(NOT(_valid),AND(_w,NOT(_r)),_hi(_p)>=4194304),_pagefault,
+IF(_leaf,IF(OR(NOT(_permission),NOT(_superok),NOT(_adok)),_pagefault,IF(OR(NOT(_ptwrite),NOT(_targetok)),_af,"OK!"&_pa&"!"&IF(_needAD,_xpatch(_at,_or(_p,_mk(64+IF(_needD,128,0),0))),"-"))),
+IF(OR(_level=0,BITAND(_lo(_p),208)<>0),_pagefault,"W!"&_shl(_ppn,12)&"!-")))))))))))))))))`.replace(/\n/g,'')}
+
 export function layout({request="'CPU'!$C$2",epoch="'CPU'!$D$2",ramPages=RAM/PAGE,diskPages=DISK/PAGE,ram=new Map(),disk=new Map()}={}){
   if(!Number.isInteger(ramPages)||ramPages<1||ramPages>RAM/PAGE||!Number.isInteger(diskPages)||diskPages<1||diskPages>DISK/PAGE)throw Error('region size')
   return [['RAM','r',ramPages,ram],['DISK','d',diskPages,disk]].map(([name,kind,n,image])=>{
@@ -123,6 +155,43 @@ export function cases(){
   return out
 }
 
+export function translationCases(){
+  const out=[],base=0x80000000n,root=base+4096n,l1=base+8192n,l0=base+12288n,pair=x=>lit(x).slice(1,-1)
+  const fixture=(name,opt={})=>{
+    const va=opt.va??0x4000n,kind=opt.kind||'r',n=opt.n||8,mode=opt.mode??0,flags=opt.flags??223n,level=opt.level??0,target=opt.target??base+65536n
+    const cfg=opt.cfg??15n,addr=opt.addr??0x3fffffffffffffn,ms=opt.ms??0n,env=opt.env??(1n<<61n),satp=opt.satp??((8n<<60n)|(root>>12n)),dirty=opt.dirty??true,ov=opt.overlay||'-'
+    const m=new RV(),words=new Map(),put=(a,v)=>{words.set(a,v);m.write(a,8,v)},vpn=i=>(va>>BigInt(12+9*i))&511n
+    let leaf=root+8n*vpn(2)
+    if(level<2){put(leaf,((l1>>12n)<<10n)|(opt.nonleafFlags??1n));leaf=l1+8n*vpn(1)}
+    if(level<1){put(leaf,((l0>>12n)<<10n)|1n);leaf=l0+8n*vpn(0)}
+    put(leaf,((target>>12n)<<10n)|flags|(opt.extra||0n))
+    m.mode=mode;m.csr.set(0x300,ms);m.csr.set(0x180,satp);m.csr.set(0x3a0,cfg);m.csr.set(0x3b0,addr);m.csr.set(0x30a,env)
+    if(ov!=='-')for(const r of ov.split(';')){const [k,p,o,h]=r.split(',');if(k!=='r')continue;const at=BigInt(Number(p)*4096+Number(o))+base,b=Buffer.from(h.slice(1),'hex');for(let i=0;i<b.length;i++)m.write(at+BigInt(i),1,BigInt(b[i]))}
+    let expected=opt.expected
+    if(expected===undefined){m.begin();try{if(va%BigInt(n))throw new Fault(kind==='x'?0:kind==='w'?6:4,va);const pa=m.translate(va,kind,n);const patches=m.tx.stores.map(s=>'r,'+Math.floor(Number(s.a-base)/4096)+','+Number(s.a%4096n)+',x'+Buffer.from(Array.from({length:s.n},(_,i)=>Number((s.v>>BigInt(8*i))&255n))).toString('hex').toUpperCase());expected='OK!'+pair(pa)+'!'+(patches.join(';')||'-')}catch(e){if(!(e instanceof Fault))throw e;expected='FAULT!'+e.cause+'!'+pair(va)}m.abort()}
+    const args=[lit(va),q(kind),n,mode,lit(ms),lit(satp),lit(cfg),lit(addr),lit(env),dirty?'TRUE':'FALSE',q(ov)].join(',')
+    const reads=[...words].map(([a,v])=>[Number(a-base),pair(v)])
+    const reader=`_mr,LAMBDA(_k,_at,_n,SWITCH(_at,${reads.map(([a,v])=>a+','+q(v)).join(',')},"0~0"))`
+    const formula=`=LET(${math},${reader},${overlay()},${translation()},_mx(${args}))`
+    out.push({name,formula,expected,va:String(va),kind,n,mode,ms:String(ms),satp:String(satp),cfg:String(cfg),addr:String(addr),env:String(env),dirty,overlay:ov,reads})
+  }
+  fixture('sv39 user read');fixture('sv39 user write',{kind:'w'});fixture('sv39 user execute',{kind:'x',n:4})
+  fixture('sv39 A update',{flags:159n});fixture('sv39 AD update',{kind:'w',flags:31n});fixture('sv39 missing A trap',{flags:159n,env:0n});fixture('sv39 missing D trap',{kind:'w',flags:95n,env:0n})
+  fixture('sv39 U rejects supervisor page',{flags:207n});fixture('sv39 S rejects U page',{mode:1});fixture('sv39 SUM permits U read',{mode:1,ms:1n<<18n});fixture('sv39 SUM never permits U execution',{mode:1,ms:1n<<18n,kind:'x',n:4})
+  fixture('sv39 execute only unreadable',{flags:217n});fixture('sv39 MXR execute read',{flags:217n,ms:1n<<19n});fixture('sv39 read only write fault',{kind:'w',flags:219n})
+  fixture('sv39 invalid V',{flags:222n});fixture('sv39 reserved W without R',{flags:221n});fixture('sv39 reserved high PTE',{extra:1n<<54n});fixture('sv39 reserved nonleaf U',{nonleafFlags:17n});fixture('sv39 reserved nonleaf A',{nonleafFlags:65n});fixture('sv39 final nonleaf',{flags:1n})
+  fixture('sv39 negative canonical',{va:0xffffffc000004000n});fixture('sv39 noncanonical positive',{va:0x0000004000004000n});fixture('sv39 noncanonical negative',{va:0xffffff8000004000n})
+  fixture('sv39 2MiB superpage',{va:0x1234568n,level:1,target:0x80200000n});fixture('sv39 1GiB superpage',{va:0x1234568n,level:2,target:0x80000000n});fixture('sv39 misaligned superpage',{level:1,target:0x80001000n})
+  fixture('sv39 PTW read PMP fault',{cfg:14n});fixture('sv39 PTW partial PMP fault',{addr:(root+4n)>>2n});fixture('sv39 PTW write PMP fault',{flags:159n,cfg:13n});fixture('sv39 final PMP fault drops A patch',{flags:159n,addr:(base+65536n)>>2n})
+  fixture('sv39 MPRV user translation',{mode:3,ms:1n<<17n});fixture('sv39 M execute ignores MPRV',{va:base,mode:3,ms:1n<<17n,kind:'x',n:4});fixture('sv39 M bare',{va:base,mode:3});fixture('sv39 S bare',{va:base,mode:1,satp:0n});fixture('sv39 S bare PMP off',{va:base,mode:1,satp:0n,cfg:0n});fixture('sv39 M locked TOR fault',{va:base,mode:3,cfg:136n})
+  fixture('sv39 fetch misalignment',{va:0x4002n,kind:'x',n:4});fixture('sv39 load misalignment',{va:0x4001n});fixture('sv39 store misalignment',{va:0x4001n,kind:'w'})
+  fixture('sv39 unsupported NAPOT',{cfg:31n,expected:'STOP!unsupported_pmp!-'});fixture('sv39 unsupported SATP',{satp:9n<<60n,expected:'STOP!unsupported_satp!-'})
+  fixture('sv39 failed SC no D update',{kind:'w',flags:95n,dirty:false,env:0n,expected:'OK!2147549184~0!-'})
+  const pte=(((base+65536n)>>12n)<<10n)|223n,patch='r,3,32,x'+Buffer.from(Array.from({length:8},(_,i)=>Number((pte>>BigInt(i*8))&255n))).toString('hex').toUpperCase()
+  fixture('sv39 prior fetch overlay visible',{flags:0n,overlay:patch});fixture('sv39 IO leaf allowed',{target:0x10000000n})
+  return out
+}
+
 function balanced(f){let depth=0,str=false;for(let i=0;i<f.length;i++){if(f[i]==='"'){if(str&&f[i+1]==='"'){i++;continue}str=!str}else if(!str){if(f[i]==='(')depth++;if(f[i]===')')depth--;assert(depth>=0)}}assert(!str);assert.equal(depth,0);assert(f.length<50000)}
 export function tests(){
   let n=0;const check=(v)=>{assert(v);n++},banks=new Map(),lim={ramPages:2,diskPages:2},req='1|0|P|r,0,0,x78563412EFCDAB90;r,0,3,xFE;d,1,4094,xABCD'
@@ -132,8 +201,9 @@ export function tests(){
   const s=banks.get('r:0'),retry=step(s,commit,1,'r',0,lim);check(retry===s);let p=step(s,'2|1|P|r,0,0,xFF',1,'r',0,lim);check(read(p,1)[0]===120);let a=step(p,'2|1|A|r,0,0,xFF',1,'r',0,lim);check(read(a,1)[0]===120);check(ack(a)==='2|2|A|');check(step(a,'2|1|A|r,0,0,xFF',1,'r',0,lim)===a)
   p=step(a,'3|1|P|r,0,4095,x00',1,'r',0,lim);check(ack(p)==='3|2|P|');check(ready('4|1|P|',1,new Map(),lim));check(!parse('1|0|P|r,0,4095,x1234',0,lim));check(!parse('1|0|P|r,0,0,x01;d,3,0,x01',0,lim));check(step(initial(),'1|0|P|r,0,0,x01;d,3,0,x01',0,'r',0,lim)===initial());check(!parse('1|0|P|r,0,0,x01',1,lim));check(pack(unpack('z'))==='z')
   for(const c of cases()){balanced(c.formula);check(c.expected.length<50000)}
+  for(const c of translationCases()){balanced(c.formula);check(/^(OK|FAULT|STOP)!/.test(c.expected))}
   for(const f of [ackFormula(),`=LET(${memory()},_mr("r",0,8))`,`=LET(${transaction()},_mtready("P"))`])balanced(f)
   check(layout({ramPages:2,diskPages:2})[0].values.length===2)
   return n
 }
-if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){if(process.argv[2]==='test')console.log(`ok ${tests()} memory protocol/reference checks (live Sheets execution still required)`);else if(process.argv[2]==='emit')console.log(JSON.stringify({memory:memory(),transaction:transaction(),bank:bankFormula(),ack:ackFormula(),cases:cases()}));else throw Error('test | emit')}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){if(process.argv[2]==='test')console.log(`ok ${tests()} memory protocol/reference checks (live Sheets execution still required)`);else if(process.argv[2]==='emit')console.log(JSON.stringify({memory:memory(),transaction:transaction(),bank:bankFormula(),ack:ackFormula(),translation:translation(),overlay:overlay(),cases:cases(),translationCases:translationCases()}));else throw Error('test | emit')}

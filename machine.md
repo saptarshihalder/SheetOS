@@ -6,6 +6,8 @@ One hart, RV64IMA plus Zicsr/Zifencei, M/S/U, Sv39, Sstc. C/F/D are disabled in 
 
 ## Commit
 
+The virtual timebase is 10,000,000 ticks per virtual second, matching QEMU virt. A CPU cycle adds one timer tick, including WFI steps. Timer interrupts are requested every 100,000 ticks (10 virtual milliseconds). This nominal virtual frequency is not a wall-clock speed claim. `clockms` divides the time CSR by 10,000; sleep rounds to the 10 ms scheduler tick.
+
 CPU state, page writes, page-table A/D changes, device queues, interrupt state and disk writes belong to one epoch. Readers use the committed version. Prepare writes, collect real bank acknowledgements, then publish the new epoch. A repeated pulse is idempotent. Faulting instructions discard their uncommitted changes before committing the trap. Disk completion follows committed DMA/status/used-ring writes. WFI advances virtual time to interrupt delivery; PAUSE stops virtual time. Save/reopen must recover the last committed epoch.
 
 ## Browser peripheral

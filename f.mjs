@@ -51,6 +51,11 @@ export function cases(){
 }
 
 export function benchRows(){return cases().map(x=>[x.name,x.want,x.formula])}
+async function nativePackage(file){
+  const {default:Zip}=await import('jszip'),z=await Zip.loadAsync(await fs.readFile(file))
+  for(const n of Object.keys(z.files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n))){const xml=await z.file(n).async('string');z.file(n,xml.replace(/<f\b[^>]*>[\s\S]*?<\/f>/g,f=>f.replace(/_xlfn\.|_xlws\./g,'')))}
+  await fs.writeFile(file,await z.generateAsync({type:'nodebuffer',compression:'DEFLATE'}))
+}
 export async function buildBench(file){
   const {Workbook,SpreadsheetFile}=await import('@oai/artifact-tool')
   const w=Workbook.create(),s=Object.fromEntries(['BENCH','IN','OUT','PAGE','MATH','ISA'].map(n=>[n,w.worksheets.add(n)]))
@@ -99,6 +104,7 @@ export async function buildBench(file){
   const image=await w.render({sheetName:'BENCH',range:'A1:H19',scale:1,format:'png'})
   await fs.writeFile(file+'.png',new Uint8Array(await image.arrayBuffer()))
   await (await SpreadsheetFile.exportXlsx(w)).save(file)
+  await nativePackage(file)
   await fs.writeFile(file+'.formulas.json',JSON.stringify({cpu,cases:cs,rows:last},null,2))
   return {file,mathCases:cs.length,cpuChars:cpu.length}
 }
@@ -126,7 +132,7 @@ export async function buildMachine(file){
   s.getRange('A23').values=[['This small integration fixture does not run the kernel, DOOM, MMIO or paging.']]
   for(const sh of w.worksheets.items){sh.showGridLines=false;sh.getRange('A1:H1').format.fill='#172333';sh.getRange('A1:H1').format.font={color:'#ffffff',bold:true};sh.getRange('A1:H36').format.columnWidth=22}
   s.getRange('A1:B1').format.columnWidth=34;s.getRange('B2:H2').format.rowHeight=20;s.getRange('B2:H2').format.font={size:8};s.getRange('A4:B4').format.font.bold=true
-  await fs.mkdir(path.dirname(file),{recursive:true});await(await SpreadsheetFile.exportXlsx(w)).save(file)
+  await fs.mkdir(path.dirname(file),{recursive:true});await(await SpreadsheetFile.exportXlsx(w)).save(file);await nativePackage(file)
   await fs.writeFile(file+'.formulas.json',JSON.stringify({control,views:v,memory,transaction,program,ramSeed:opts.ram.get(0),limits:{ramPages:2,diskPages:2}},null,2))
   return {file,program,ramBytes:8192,kernel:false}
 }

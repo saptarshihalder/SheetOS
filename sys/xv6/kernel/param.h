@@ -1,4 +1,6 @@
 #define NPROC       16                // maximum number of processes
+#define TIMEBASE    10000000UL
+#define TIMER_TICKS (TIMEBASE / 100)
 #define NCPU        1                 // maximum number of CPUs
 #define NOFILE      16                // open files per process
 #define NFILE       100               // open files per system
