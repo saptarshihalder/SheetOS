@@ -46,3 +46,4 @@ entry("sync");
 entry("lseek");
 entry("clockms");
 entry("rename");
+entry("tasks");

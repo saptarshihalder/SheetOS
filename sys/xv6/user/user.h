@@ -28,6 +28,8 @@ int sync(void);
 long lseek(int, long, int);
 uint64 clockms(void);
 int rename(const char*,const char*);
+struct task { int pid, state; uint64 ticks, bytes; char name[16]; };
+int tasks(struct task *);
 
 // ulib.c
 int stat(const char *, struct stat *);

@@ -34,7 +34,7 @@ export async function build(){
   console.log(`compile ${kfiles.length} kernel files / ${version}`);await pool(kfiles,cc)
   const relOut=path.relative(src,out).replaceAll('\\','/');await link('kernel/kernel.ld','_entry',`${relOut}/kernel.elf`,kernel.map(n=>`kernel/${n}.o`))
   const libs=['ulib','printf','umalloc'];await pool(libs.map(n=>`user/${n}.c`),cc);await run([...flags,'-c',`${relOut}/usys.S`,'-o',`${relOut}/usys.o`])
-  const programs=['init','sh','echo','cat','ls','mkdir','rm','ln','kill','grep','wc','forktest','usertests','stressfs','grind','zombie','sync','check'];
+  const programs=['init','sh','echo','cat','ls','mkdir','rm','ln','kill','grep','wc','forktest','usertests','stressfs','grind','zombie','sync','check','help','ps'];
   await pool(programs,async n=>{await cc(`user/${n}.c`);await link('user/user.ld','main',`${relOut}/${n}`,[`user/${n}.o`,...libs.map(l=>`user/${l}.o`),`${relOut}/usys.o`])})
   await run([...flags,'-c','../c.c','-o',`${relOut}/c.o`]);await run([...flags,'-c','../ctest.c','-o',`${relOut}/ctest.o`]);await link('user/user.ld','main',`${relOut}/ctest`,[`${relOut}/c.o`,`${relOut}/ctest.o`],true);programs.push('ctest')
   const disk=new Disk();disk.dir('/bin',1);disk.dir('/dev',1);disk.dir('/tmp',1);disk.dir('/home',1);disk.dir('/home/user',disk.paths.get('/home').ino);disk.dir('/share',1);disk.dir('/share/doom',disk.paths.get('/share').ino)

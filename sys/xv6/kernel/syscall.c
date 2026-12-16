@@ -106,6 +106,7 @@ extern uint64 sys_sync(void);
 extern uint64 sys_lseek(void);
 extern uint64 sys_clockms(void);
 extern uint64 sys_rename(void);
+extern uint64 sys_tasks(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -136,6 +137,7 @@ static uint64 (*syscalls[])(void) = {
   [SYS_lseek]   = sys_lseek,
   [SYS_clockms] = sys_clockms,
   [SYS_rename] = sys_rename,
+  [SYS_tasks] = sys_tasks,
   // clang-format on
 };
 

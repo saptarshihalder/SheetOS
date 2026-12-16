@@ -131,6 +131,22 @@
       "note":"This independent test does not establish a spreadsheet kernel boot. Later sparse-allocator and superpage changes need a fresh run."
     }
   },
+  "code25": {
+    "date":"2026-12-17",
+    "referenceOnly":true,
+    "oracle":"QEMU 11.1.0 on Windows",
+    "command":"doom -warp 1 1 -nosound -trace",
+    "kernelSha256":"624b351850be04b4394387eca014f37ba1215bc70184212df97032865f8a943c",
+    "diskSha256":"3a5b10c589db02483009dfffc6dc56ede8582189bf00c0200877426da111a559",
+    "gameSha256":"43047b973455864d39f43c06f4247cbd5c0329e8d3c0132598e8b87ea08ee538",
+    "shellMs":382,"gameStartMs":941,"firstFrameMs":3502,
+    "verifiedFrames":32,"lastFrameSha256":"06b91548127475a9528e8c441f50dd10d854e5033df5b9509af29c1140064b5d",
+    "inputAck":4,"keys":["forward","turn right","fire","release all"],
+    "traceFields":["episode","map","leveltime","x","y","angle","ammo"],
+    "before":[1,1,6,69206016,-236978176,1073741824,50],
+    "after":[1,1,19,69448781,-235190555,801112064,49],
+    "note":"One measured run. Interrupt timing varies. Frame hashes are recorded, not a deterministic replay comparison."
+  },
   "limits": {
     "clockTiming": "Connector write+read wall time, including service overhead; not CPU instructions/sec.",
     "game": "No DOOM has executed on the new spreadsheet machine yet.",

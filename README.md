@@ -1,9 +1,19 @@
 # SheetOS
 
-A Unix-like guest OS for a computer implemented in Google Sheets formulas.
+A Unix-like RISC-V guest built from xv6. The kernel and the DOOM port run under QEMU. The Google Sheets formula CPU is still under development.
 
 No Apps Script executes the machine. The browser is a monitor and keyboard.
 The new execution target is single-hart RISC-V with a compiled xv6 kernel and ordinary userspace ELF executables.
+
+## Open in the cloud
+
+[Open SheetOS in GitHub Codespaces](https://codespaces.new/saptarshihalder/SheetOS?ref=main) and let setup finish. The first build installs QEMU, verifies Zig 0.14.1 and the IWAD, compiles the OS and 22 programs, and runs two independent cold boots. To repeat it on x86-64 Debian or Ubuntu, run `bash setup.sh` with Node 22 or later.
+
+Run `node play.mjs serve` and open port **8080** from the Ports panel in a browser tab. Keep it private. This is one shared guest console per server. Click **Play DOOM** to start E1M1, or type `help`, `ps`, `ls /bin` or `check`. Click the canvas for keyboard focus. W/S move, A/D turn, F fires, E uses, Escape opens the menu, Enter selects, and Y/N confirm or cancel. Ctrl+C in the host terminal ends the test session. The test disk is disposable.
+
+The browser receives completed RGBA pixels and sends keys and shell input. The QEMU process runs in the development environment. This is an independent reference machine. The production target remains formula execution in Sheets.
+
+[Actions](https://github.com/saptarshihalder/SheetOS/actions/workflows/code1.yml) runs the same setup. The `code25-guest` artifact contains the kernel, disk, DOOM ELF, build hashes, kernel test log, input and frame trace, and final raw RGBA frame. These outputs can always be rebuilt. Push changes before deleting a Codespace.
 
 ## Status
 
@@ -30,7 +40,8 @@ Built and tested separately on the host:
 - A transactional RV64 reference emulator: integer instructions, privilege, traps, Sv39, timer interrupts, UART, PLIC and virtio block.
 - The compiled xv6 kernel reached its shell after 19,150,045 reference-machine steps.
 - A 64 MiB disk with large-file support and a compiled userspace environment.
-- The real doomgeneric engine links as a RISC-V ELF executable against guest file, memory, time, display and input interfaces.
+- A cold QEMU boot runs doomgeneric as a RISC-V ELF through the ordinary shell and loads the shareware WAD from the guest disk. The test sends key presses through the keyboard mailbox, verifies position, direction and ammunition changes, checks complete frames and releases all keys.
+- Compiled `help` lists the installed programs. `ps` reads a kernel snapshot of process state, timer ticks and address-space size. Shell commands fall back to /bin, and >> appends under the inode lock.
 - Independent QEMU cold boot passed 377 libc checks and the Unix guest suite: preemption, isolation, large files, seek, pipes, EOF and ordinary ELF execution. [CI evidence](https://github.com/saptarshihalder/sheetOS-1/actions/runs/39575953914).
 - A canvas peripheral with keyboard queues, complete-frame checksums, acknowledgements and quota backoff.
 
@@ -61,6 +72,7 @@ node dev.mjs test
 node oracle.mjs test
 node build.mjs doom
 node build.mjs build
+node play.mjs
 node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 ```
 

@@ -168,6 +168,23 @@ async function play(vm){
 async function test(vm){
   const cmd='doom -warp 1 1 -nosound -trace',frames=[],inputs=[]
   const record={referenceOnly:true,oracle:'QEMU',shellMs:vm.shellMs,command:cmd,frames,inputs,hashes:manifest.hashes}
+  async function shell(line,pattern){
+    const n=uart.length
+    uartSocket.write(line+'\n')
+    await until(()=>uart.length>n&&uart.endsWith('$ '),line)
+    const out=uart.slice(n)
+    assert(!out.includes(' failed'),out)
+    if(pattern)assert.match(out,pattern)
+  }
+  await shell('cd /tmp')
+  await shell('help',/SheetOS \/ xv6 on RISC-V/)
+  await shell('ps',/running\s+\d+\s+\d+\s+ps/)
+  await shell('echo one > note')
+  await shell('echo two >> note')
+  await shell('cat note | grep one',/\none\r?\n/)
+  await shell('cat note | grep two',/\ntwo\r?\n/)
+  await shell('cd /')
+  record.gameStartMs=ms()
   uartSocket.write(cmd+'\n')
   let before,after,down=0,release=0,lastAck=0
   await until(async()=>{

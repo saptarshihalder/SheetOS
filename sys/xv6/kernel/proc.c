@@ -123,6 +123,7 @@ allocproc(void)
 
 found:
   p->pid = allocpid();
+  p->runtime = 0;
   p->state = USED;
 
   // Allocate a trapframe page.
@@ -668,6 +669,33 @@ either_copyin(void *dst, int user_src, uint64 src, uint64 len)
     memmove(dst, (char *)src, len);
     return 0;
   }
+}
+
+uint64
+sys_tasks(void)
+{
+  uint64 dst;
+  argaddr(0, &dst);
+  int n = 0;
+  struct { int pid, state; uint64 ticks, bytes; char name[16]; } t;
+  for (struct proc *p = proc; p < proc + NPROC; p++) {
+    acquire(&p->lock);
+    if (p->state == UNUSED || p->state == USED) {
+      release(&p->lock);
+      continue;
+    }
+    memset(&t, 0, sizeof t);
+    t.pid = p->pid;
+    t.state = p->state;
+    t.ticks = p->runtime;
+    t.bytes = p->sz;
+    safestrcpy(t.name, p->name, sizeof t.name);
+    release(&p->lock);
+    if (either_copyout(1, dst + n * sizeof t, &t, sizeof t) < 0)
+      return -1;
+    n++;
+  }
+  return n;
 }
 
 // Print a process listing to console.  For debugging.

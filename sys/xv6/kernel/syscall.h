@@ -24,3 +24,4 @@
 #define SYS_lseek  23
 #define SYS_clockms 24
 #define SYS_rename 25
+#define SYS_tasks 26
