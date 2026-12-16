@@ -3,7 +3,7 @@ name: code25
 on:
   workflow_dispatch:
   push:
-    branches: [main, "code*"]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -38,6 +38,8 @@ jobs:
             outputs/rv/doom
             outputs/rv/build.json
             outputs/rv/qemu.json
+            outputs/rv/game.json
+            outputs/rv/qemu.rgba
       - run: echo "caa3d9152830738325d0b0b2b1448c4cef25edeed1e3a5f979f6c7bbfada1683  doom.wasm" | sha256sum -c -
       - run: echo "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771  doom1.wad" | sha256sum -c -
       - run: test -s SheetOS.xlsx

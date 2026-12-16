@@ -3,8 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if ! command -v qemu-system-riscv64 >/dev/null; then
   sudo apt-get update -qq
-  sudo apt-get install -y --no-install-recommends qemu-system-misc curl xz-utils
+  pkg=qemu-system-misc
+  if apt-cache show qemu-system-riscv 2>/dev/null | grep -q '^Package: qemu-system-riscv$'; then pkg=qemu-system-riscv; fi
+  sudo apt-get install -y --no-install-recommends "$pkg" curl xz-utils
 fi
+qemu-system-riscv64 --version
 mkdir -p outputs
 zig=outputs/zig-x86_64-linux-0.14.1
 if [[ ! -x "$zig/zig" ]]; then
@@ -16,3 +19,4 @@ echo "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771  doom1.wa
 node build.mjs doom
 node build.mjs build
 node oracle.mjs
+node play.mjs
