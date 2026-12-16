@@ -75,7 +75,7 @@ kbdread(int user, uint64 dst, int n)
     struct sheet_event e = sheet_io.events[i];
     if (e.seq <= sheet_io.inack)
       continue;
-    if (e.seq != sheet_io.inack + 1 || e.seq > sheet_io.inseq || e.type > 2 || e.key > 8) {
+    if (e.seq != sheet_io.inack + 1 || e.seq > sheet_io.inseq || e.type > 2 || e.key > 10) {
       release(&sheetlock);
       return -1;
     }

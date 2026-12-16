@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 const root=path.dirname(fileURLToPath(import.meta.url)),src=path.join(root,'sys/xv6'),out=path.join(root,'outputs/rv'),pins=JSON.parse(await fs.readFile(path.join(root,'pins.json'),'utf8'))
-const zig=process.env.SHEET_CC||path.resolve(root,'../tools/zig-x86_64-windows-0.14.1/zig.exe')
+const zig=process.env.SHEET_CC||path.resolve(root,process.platform==='win32'?'../tools/zig-x86_64-windows-0.14.1/zig.exe':'outputs/zig-x86_64-linux-0.14.1/zig')
 const flags=['cc','-target','riscv64-freestanding-none','-mcpu=baseline_rv64+m+a+zicsr+zifencei-c-f-d','-mabi=lp64','-mcmodel=medany','-mno-relax','-ffreestanding','-fno-common','-fno-builtin','-fno-stack-protector','-fno-pic','-fno-pie','-nostdlib','-O2','-g','-I.','-Wno-incompatible-pointer-types-discards-qualifiers','-Wno-unknown-attributes']
 const cache=path.join(root,'outputs/zig-cache')
 async function run(args){return new Promise((resolve,reject)=>{const p=spawn(zig,args,{cwd:src,windowsHide:true,env:{...process.env,ZIG_GLOBAL_CACHE_DIR:path.join(cache,'global'),ZIG_LOCAL_CACHE_DIR:path.join(cache,'local')}});let err='';p.stdout.on('data',b=>process.stdout.write(b));p.stderr.on('data',b=>err+=b);p.on('error',reject);p.on('close',c=>c?reject(Error(`${args.join(' ')}\n${err}`)):resolve(err))})}

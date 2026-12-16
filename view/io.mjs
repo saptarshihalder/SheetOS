@@ -1,5 +1,5 @@
 export const W=320,H=200,SIZE=W*H*4,PART=2048,COUNT=125
-export const keyMap={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowRight:4,KeyD:4,ControlLeft:5,ControlRight:5,KeyF:5,Space:6,KeyE:6,Enter:7,Escape:8}
+export const keyMap={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowRight:4,KeyD:4,ControlLeft:5,ControlRight:5,KeyF:5,Space:6,KeyE:6,Enter:7,Escape:8,KeyY:9,KeyN:10}
 export function adler(b){let a=1,c=0;for(const x of b){a=(a+x)%65521;c=(c+a)%65521}return ((c*65536+a)>>>0).toString(16).padStart(8,'0')}
 export function sheetId(s){const m=String(s).match(/\/spreadsheets\/d\/([\w-]+)/);const id=m?m[1]:String(s).trim();if(!/^[\w-]{20,100}$/.test(id))throw Error('Enter a spreadsheet URL or ID');return id}
 export function decode(values){

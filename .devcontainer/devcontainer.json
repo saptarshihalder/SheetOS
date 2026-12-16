@@ -1,0 +1,7 @@
+{
+  "name": "SheetOS",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "bash setup.sh",
+  "forwardPorts": [8080],
+  "portsAttributes": {"8080": {"label": "SheetOS · QEMU reference", "onAutoForward": "notify"}}
+}

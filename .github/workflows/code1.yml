@@ -1,13 +1,15 @@
-name: code24
+name: code25
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, "code*"]
   pull_request:
     branches: [main]
 
 jobs:
-  code24:
+  code25:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,25 +27,11 @@ jobs:
       - run: node view/io.test.mjs
       - run: node build.mjs test
       - run: node oracle.mjs test
-      - name: code24 compiler
-        run: |
-          curl -fsSL https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz -o /tmp/sheet-cc.tar.xz
-          echo "24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c  /tmp/sheet-cc.tar.xz" | sha256sum -c -
-          tar -xJf /tmp/sheet-cc.tar.xz -C /tmp
-      - name: code24 guest binaries
-        env:
-          SHEET_CC: /tmp/zig-x86_64-linux-0.14.1/zig
-        run: |
-          node build.mjs doom
-          node build.mjs build
-      - name: code24 independent kernel oracle
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y qemu-system-misc
-          node oracle.mjs
+      - name: code25 build and cold boot
+        run: bash setup.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: code24-guest
+          name: code25-guest
           path: |
             outputs/rv/kernel.elf
             outputs/rv/fs.img

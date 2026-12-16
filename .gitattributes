@@ -1,0 +1,4 @@
+*.sh text eol=lf
+*.wad binary
+*.wasm binary
+*.xlsx binary
