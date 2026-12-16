@@ -36,8 +36,13 @@ async function listen(){
 function cleanup(){
   for(const s of listeners)if(s.listening)s.close()
   if(server){server.closeAllConnections();server.close()}
+  // Keep qtest connected through shutdown. Dropping it first can race
+  // QEMU's cleanup of its connection timer.
+  if(p?.pid&&!dead){
+    if(!p.killed)p.kill()
+    return
+  }
   uartSocket?.destroy();wire?.destroy()
-  if(p&&!dead)p.kill()
 }
 process.once('SIGINT',cleanup);process.once('SIGTERM',cleanup)
 const until=async(f,why,t=60000)=>{const stop=ms()+t;while(!await f()){if(dead||ms()>stop||uart.includes('panic:'))throw Error('Guest stopped or timed out waiting for '+why);await delay(10)}}
