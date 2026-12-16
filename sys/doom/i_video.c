@@ -286,8 +286,15 @@ void I_InitGraphics (void)
     }
 
 
+#ifdef SHEET_INDEXED
+    // This port draws into the indexed surface owned by DG_Init.
+    if (fb_scaling != 1)
+        I_Error("SheetOS requires native resolution");
+    I_VideoBuffer = DG_ScreenBuffer;
+#else
     /* Allocate screen to draw to */
 	I_VideoBuffer = (byte*)Z_Malloc (SCREENWIDTH * SCREENHEIGHT, PU_STATIC, NULL);  // For DOOM to draw on
+#endif
 
 	screenvisible = true;
 
@@ -297,7 +304,9 @@ void I_InitGraphics (void)
 
 void I_ShutdownGraphics (void)
 {
+#ifndef SHEET_INDEXED
 	Z_Free (I_VideoBuffer);
+#endif
 }
 
 void I_StartFrame (void)
@@ -320,6 +329,7 @@ void I_UpdateNoBlit (void)
 
 void I_FinishUpdate (void)
 {
+#ifndef SHEET_INDEXED
     int y;
     int x_offset, y_offset, x_offset_end;
     unsigned char *line_in, *line_out;
@@ -366,6 +376,7 @@ void I_FinishUpdate (void)
         line_in += SCREENWIDTH;
     }
 
+#endif
 	DG_DrawFrame();
 }
 

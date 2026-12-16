@@ -196,7 +196,11 @@ void D_Display (void)
     }
 
     // save the current screen if about to wipe
-    if (gamestate != wipegamestate)
+    if (gamestate != wipegamestate
+#ifdef SHEET_INDEXED
+        && !M_CheckParm("-step")
+#endif
+       )
 		{
 		wipe = true;
 		wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);

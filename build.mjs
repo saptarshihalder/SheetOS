@@ -47,7 +47,7 @@ export async function doom(){
   await fs.mkdir(out,{recursive:true});const inc=path.join(out,'inc'),relOut=path.relative(src,out).replaceAll('\\','/');await fs.mkdir(path.join(inc,'sys'),{recursive:true});await fs.copyFile(path.join(root,'sys/c.h'),path.join(inc,'c.h'))
   for(const h of ['assert.h','ctype.h','errno.h','fcntl.h','inttypes.h','stdio.h','stdlib.h','string.h','strings.h','unistd.h','sys/stat.h','sys/types.h','sys/time.h','math.h'])await fs.writeFile(path.join(inc,h),'#include "c.h"\n')
   const make=await fs.readFile(path.join(root,'sys/doom/Makefile'),'utf8'),names=make.match(/SRC_DOOM = ([^\r\n]+)/)[1].trim().split(/\s+/).map(x=>x.replace(/\.o$/,'')).filter(x=>x!=='doomgeneric_xlib'),files=[...names.map(n=>`../doom/${n}.c`),'../c.c','../port.c']
-  const objects=files.map((_,i)=>`${relOut}/doom${i}.o`),extra=[`-I${relOut}/inc`,'-I..','-I../doom','-DDOOMGENERIC_RESX=320','-DDOOMGENERIC_RESY=200','-DNORMALUNIX','-DLINUX','-D_DEFAULT_SOURCE']
+  const objects=files.map((_,i)=>`${relOut}/doom${i}.o`),extra=[`-I${relOut}/inc`,'-I..','-I../doom','-DSHEET_INDEXED','-DCMAP256','-DDOOMGENERIC_RESX=320','-DDOOMGENERIC_RESY=200','-DNORMALUNIX','-DLINUX','-D_DEFAULT_SOURCE']
   console.log(`compile ${files.length} DOOM files`);await pool(files.map((f,i)=>[f,i]),async([f,i])=>run([...flags,...extra,'-c',f,'-o',objects[i]]))
   await link('user/user.ld','main',`${relOut}/doom`,objects,true);console.log('built real RISC-V DOOM executable')
 }

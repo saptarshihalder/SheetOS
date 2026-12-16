@@ -8,7 +8,8 @@
 #include "proc.h"
 #include "defs.h"
 
-#define FB 256000
+#include "../../display.h"
+#define FB (SHEET_PIXELS * 4)
 struct sheet_event { uint seq, type, key; };
 struct sheet_io {
   uint magic, version, width, height;
@@ -24,7 +25,7 @@ static struct sleeplock framelock;
 static int
 fbwrite(int user, uint64 src, int n)
 {
-  if (n != FB)
+  if (n != FB && n != sizeof(struct indexed_frame))
     return -1;
   acquiresleep(&framelock);
   acquire(&sheetlock);
@@ -45,13 +46,19 @@ fbwrite(int user, uint64 src, int n)
     releasesleep(&framelock);
     return -1;
   }
-  uint a = 1, b = 0;
-  for (uint i = 0; i < FB; i++) {
-    a = (a + sheet_io.pixels[back][i]) % 65521;
-    b = (b + a) % 65521;
+  // Accumulate before reducing. Even for FB bytes of 0xff the larger
+  // of these sums is below 2^43. Both supported lengths divide by 16.
+  uint64 a = 1, b = 0;
+  const uchar *pixels = sheet_io.pixels[back];
+  for (int i = 0; i < n; i += 16) {
+    for (int j = 0; j < 16; j++) {
+      a += pixels[i+j];
+      b += a;
+    }
   }
   acquire(&sheetlock);
-  sheet_io.checksum = (b << 16) | a;
+  sheet_io.version = n == FB ? 1 : 2;
+  sheet_io.checksum = ((b % 65521) << 16) | (a % 65521);
   sheet_io.front = back;
   __sync_synchronize();
   sheet_io.seq++;

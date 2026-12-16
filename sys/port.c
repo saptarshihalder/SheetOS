@@ -2,15 +2,29 @@
 #include "doom/doomgeneric.h"
 #include "doom/doomkeys.h"
 #include "doom/doomstat.h"
+#include "doom/i_video.h"
+#include "doom/d_loop.h"
+#include "display.h"
 static int trace;
 static int fb=-1,kbd=-1;
-static uint8_t rgba[320*200*4];
+_Static_assert(SCREENWIDTH * SCREENHEIGHT == SHEET_PIXELS, "display size");
+_Alignas(8) static struct indexed_frame frame;
 static unsigned held;
 static const unsigned char keys[]={0,KEY_UPARROW,KEY_DOWNARROW,KEY_LEFTARROW,KEY_RIGHTARROW,KEY_FIRE,KEY_USE,KEY_ENTER,KEY_ESCAPE,'y','n'};
-void DG_Init(void){fb=open("/dev/fb0",O_WRONLY);kbd=open("/dev/kbd",O_RDONLY);if(fb<0||kbd<0){fprintf(stderr,"doom: missing display/input devices\n");exit(1);}}
+void DG_Init(void){
+  DG_ScreenBuffer = frame.pixels;
+  fb=open("/dev/fb0",O_WRONLY);kbd=open("/dev/kbd",O_RDONLY);if(fb<0||kbd<0){fprintf(stderr,"doom: missing display/input devices\n");exit(1);}}
 void DG_DrawFrame(void){
-  for(unsigned i=0;i<320*200;i++){uint32_t p=DG_ScreenBuffer[i];rgba[i*4]=p>>16;rgba[i*4+1]=p>>8;rgba[i*4+2]=p;rgba[i*4+3]=255;}
-  if(write(fb,rgba,sizeof rgba)!=sizeof rgba){fprintf(stderr,"doom: framebuffer write failed\n");exit(1);}
+  for (int i = 0; i < 256; i++) {
+    frame.palette[i][0] = colors[i].r;
+    frame.palette[i][1] = colors[i].g;
+    frame.palette[i][2] = colors[i].b;
+    frame.palette[i][3] = 255;
+  }
+  if (write(fb, &frame, sizeof frame) != sizeof frame) {
+    fprintf(stderr, "doom: framebuffer write failed\n");
+    exit(1);
+  }
   if(trace && gamestate==GS_LEVEL && players[0].mo){
     mobj_t *p=players[0].mo;
     printf("level %d %d %d %d %d %u %d\n",gameepisode,gamemap,leveltime,p->x,p->y,p->angle,players[0].ammo[0]);
@@ -32,4 +46,4 @@ int DG_GetKey(int*pressed,unsigned char*key){
   }
 }
 void DG_SetWindowTitle(const char*s){(void)s;}
-int main(int argc,char**argv){char*args[32];int has=0;for(int i=1;i<argc;i++){if(!strcmp(argv[i],"-iwad"))has=1;if(!strcmp(argv[i],"-trace"))trace=1;}if(!has&&argc<30){for(int i=0;i<argc;i++)args[i]=argv[i];args[argc++]="-iwad";args[argc++]="/share/doom/doom1.wad";args[argc]=0;argv=args;}doomgeneric_Create(argc,argv);for(;;)doomgeneric_Tick();}
+int main(int argc,char**argv){char*args[32];int has=0;for(int i=1;i<argc;i++){if(!strcmp(argv[i],"-iwad"))has=1;if(!strcmp(argv[i],"-trace"))trace=1;if(!strcmp(argv[i],"-step"))singletics=true;}if(!has&&argc<30){for(int i=0;i<argc;i++)args[i]=argv[i];args[argc++]="-iwad";args[argc++]="/share/doom/doom1.wad";args[argc]=0;argv=args;}doomgeneric_Create(argc,argv);for(;;)doomgeneric_Tick();}

@@ -1,3 +1,6 @@
+import {elf} from './elf.mjs'
+import {plugin,profile} from './tools/profile.mjs'
+import {packetBytes,unpackFrame} from './frame.mjs'
 import fs from 'node:fs/promises'
 import net from 'node:net'
 import http from 'node:http'
@@ -19,7 +22,8 @@ const kb=await fs.readFile(kernel),db=await fs.readFile(disk)
 const manifest=JSON.parse(await fs.readFile(path+'build.json','utf8'))
 assert.equal(sha(kb),manifest.hashes['kernel.elf']);assert.equal(sha(db),manifest.hashes['fs.img'])
 assert(manifest.programs.includes('doom'))
-const io=Number(symbol('sheet_io'))
+const image=elf(kb),io=image.symbol('sheet_io').start
+const count=process.argv[2]==='count'
 assert(io>=0x80000000 && io+816+SIZE*2<=0x88000000)
 const start=performance.now(),ms=()=>Math.round(performance.now()-start),serve=process.argv.includes('serve')
 let uart='',p,uartSocket,wire,server,dead=false
@@ -39,7 +43,8 @@ process.once('SIGINT',cleanup);process.once('SIGTERM',cleanup)
 const until=async(f,why,t=60000)=>{const stop=ms()+t;while(!await f()){if(dead||ms()>stop||uart.includes('panic:'))throw Error('Guest stopped or timed out waiting for '+why);await delay(10)}}
 async function boot(){
   const a=await listen(),b=await listen()
-  p=spawn(exe,[...command(kernel,disk),'-snapshot','-serial',a.address,'-qtest',b.address,'-qtest-log',process.platform==='win32'?'NUL':'/dev/null'],{stdio:['ignore','inherit','inherit'],windowsHide:true})
+  const extra=count?await plugin(image):[]
+  p=spawn(exe,[...command(kernel,disk),...extra,'-snapshot','-serial',a.address,'-qtest',b.address,'-qtest-log',process.platform==='win32'?'NUL':'/dev/null'],{stdio:['ignore','inherit','inherit'],windowsHide:true})
   const closed=new Promise((_,no)=>{p.once('error',no);p.once('exit',()=>{dead=true;no(Error('QEMU exited'));cleanup()})})
   const guard=AbortSignal.timeout(15000)
   ;[uartSocket,wire]=await Promise.race([Promise.all([a.socket,b.socket]),closed,once(guard,'abort').then(()=>{throw Error('QEMU connection timeout')})])
@@ -74,10 +79,10 @@ async function boot(){
     const h=await read(16,32),id=u32(h,0),ack=u32(h,4),front=u32(h,8),sum=u32(h,12),input=u32(h,20)
     if(id===ack)return {id,input}
     assert(id===last+1&&front<=1&&ack===last)
-    const buf=await read(816+SIZE*front,SIZE)
-    assert.equal(adler(buf),sum.toString(16).padStart(8,'0'))
+    const version=u32(await read(4,4),0)
+    const buf=unpackFrame(version,await read(816+SIZE*front,packetBytes(version)),sum)
     assert.equal(u32(await read(16,4),0),id)
-    return {id,buf,input}
+    return {id,buf,input,version}
   }
   const ack=async id=>{await write(20,words(id));last=id}
   return {frame,keys,ack,shellMs,get sent(){return sent}}
@@ -193,7 +198,7 @@ async function test(vm){
     if(!f.buf)return false
     const level=[...uart.matchAll(/^level (\d+) (\d+) (\d+) (-?\d+) (-?\d+) (\d+) (\d+)\r?$/gm)].at(-1)?.slice(1).map(Number)
     const msNow=ms()
-    frames.push({id:f.id,ms:msNow,sha256:sha(f.buf),adler:adler(f.buf),input:f.input,level})
+    frames.push({id:f.id,version:f.version,ms:msNow,sha256:sha(f.buf),adler:adler(f.buf),input:f.input,level})
     if(!record.firstFrameMs)record.firstFrameMs=msNow
     if(!before&&level&&level[2]>3&&f.id>=12){
       assert.equal(level[0],1);assert.equal(level[1],1)
@@ -226,7 +231,6 @@ async function test(vm){
 try{
   const vm=await boot()
   if(serve)await play(vm)
+  else if(count)await profile(vm,line=>uartSocket.write(line),until,manifest.hashes)
   else await test(vm)
 }finally{cleanup()}
-
-function symbol(name){const d=new DataView(kb.buffer,kb.byteOffset,kb.byteLength),sh=Number(d.getBigUint64(40,true)),ss=d.getUint16(58,true),nn=d.getUint16(60,true);for(let i=0;i<nn;i++){let s=sh+i*ss;if(d.getUint32(s+4,true)!==2)continue;let p=Number(d.getBigUint64(s+24,true)),n=Number(d.getBigUint64(s+32,true)),size=Number(d.getBigUint64(s+56,true)),str=sh+d.getUint32(s+40,true)*ss,off=Number(d.getBigUint64(str+24,true));for(let j=p;j<p+n;j+=size){let at=off+d.getUint32(j,true),end=at;while(kb[end])end++;if(kb.toString('utf8',at,end)===name)return d.getBigUint64(j+8,true)}}throw Error('missing kernel symbol '+name)}
