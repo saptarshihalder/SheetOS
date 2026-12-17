@@ -1,0 +1,19 @@
+{
+  "kernelSHA256": "a7f7372ca3d6aaedbd1270f9037cf11db6267eb4a91e29fa487a518109b49579",
+  "repositoryCommit": "3453d404ddf4d8e31fad284afd87f6ac745adc32",
+  "stepsMatched": 1023,
+  "hashOfConcatenatedStepHashes": "2fc6b369434523f8f3a66d05443fb475a9c881cba536d5be1ad9111a1cd65604",
+  "evidenceScope": "Live Google Sheets, SHA-256 of each (full packed CPU/device state @ write set) compared against RV reference after every instruction. No disk I/O or shell tested.",
+  "entry": "0x80000000",
+  "entersSupervisorOn": 58,
+  "main": "0x8000194c",
+  "uartHexAt1023": "0a787636",
+  "batch": {
+    "instructionsRetired": 3360,
+    "batchSize": 32,
+    "matchedCheckpointStatesAndCommittedLogicalWriteLogs": 105,
+    "sha256OfConcatenatedCheckpointHashes": "99524eddbda0d42c4fb48f48571681f28d91275be81293323402bc402ff9bd5a",
+    "uartHex": "0a787636206b65726e656c20697320626f6f74696e670a",
+    "scope": "Cold native Sheets execution; captures all 105 batch endpoints, not every intermediate step."
+  }
+}
