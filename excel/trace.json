@@ -1,0 +1,8 @@
+{
+  "rows": 14592,
+  "clockSha256": {
+    "ON": "af74306409029373eb0aaf6b5fb0fd8aa08e194a3b4597998a55f50be5417bfd",
+    "OFF": "f15f7ee7ce26b38b020d15a39cdcdc3a0c6925537b0c2fa366b72c7e089967b4"
+  },
+  "dmaSha256": "3b292af940dbf64a5fc66e2cfa6db74b0063c0d0d149e0ec110fe85872b362f8"
+}

@@ -2,40 +2,50 @@
 
 [Boot workbook](SheetOS-Boot.xlsx) · [Throughput and iteration probe](SheetOS-Probe.xlsx) · [Raw host measurements](measurements.json)
 
-The boot workbook starts at the compiled RV64 kernel's entry point. It changes privilege, initializes the console, runs `printk`, allocates a page and clears it. The last state is the first call to `kvmmap`. This is early kernel startup. Paging, disk I/O, user processes, the shell and DOOM still require the host machines.
+The workbook starts at the RV64 kernel entry point and runs through the **first virtio disk read**. xv6 prints its banner, builds page tables, enables Sv39, initializes the process table and disk driver, creates PID 1, and switches to its kernel stack. In `forkret`, the process calls `fsinit` and requests the filesystem superblock.
 
-## Reproduce the boot test
+The CPU pauses immediately after the queue notification. Excel formulas then transfer 1,024 bytes from the disk window to guest RAM, write a completion and raise the virtual interrupt. Interrupt delivery, the rest of filesystem initialization, loading `/init`, the shell and DOOM are still ahead. PID 1 is running kernel code here.
 
-Download the raw `.xlsx` file and open it in current desktop Microsoft 365 with `LAMBDA` and `REDUCE`. Close other workbooks before timing. No macros, external programs or iterative calculation are needed for Boot.
+## Reproduce the run
 
-1. In **SheetOS-Boot.xlsx**, press F9. `Console!B7` should print **xv6 kernel is booting**. Check the PC, instruction count and privilege against the table.
-2. Enter `Z` in `Console!B19` and recalculate. This changes the initial byte in a page of kernel data. The UART should now print **Zv6 kernel is booting**. Clear the input to restore the ELF data.
-3. Set `Timing!B7` to 1 and recalculate. The count should be 9 and the CPU should still be in machine mode. Try 256, 1,024 and 2,048. Every recalculation begins at reset. Rows beyond the budget forward the last state unchanged.
-4. At 2,048, switch `Timing!B24` between ON and OFF. Compare how many rows change the instruction count on **Clock**. The two paths must agree on the PC, registers, output and contents of the page.
+Download the raw `.xlsx` file and open it in current desktop Microsoft 365 with `LAMBDA` and `REDUCE`. Close other workbooks before timing. The file contains no macros, external links, cached boot results or circular clock formulas. Let Excel finish the initial calculation. F9 runs from reset.
 
-| Expected at 2,048 blocks | Page fill ON | Page fill OFF |
-|---|---:|---:|
-| Next PC | `80001D10` | `80001D10` |
-| Privilege | Supervisor | Supervisor |
-| Instruction count | 4,828 | 4,828 |
-| A0, page address | `80291000` | `80291000` |
-| Rows that execute code | 1,439 | 2,014 |
-| Final state length | 2,207 | 14,985 |
+1. On **Console**, look for **xv6 kernel is booting**, PC `8000B45C`, 32,303 instructions and Supervisor mode. Type `Z` into B19 and recalculate. The UART should print **Zv6 kernel is booting**. Clear B19 to restore the kernel data.
+2. **Memory** should show `satp = 8000000000080291`, PID 1, Running, queue size 8 and device status 15. Choose Write in E11. The first kernel stack at `3FFFFFD000` maps to physical `80297000`. Change B11 to `3FFFFFC000` to hit its guard page. G11 should say **Blocked**. Try Execute and Write at `80000000`. Only Execute should succeed. The inspector never commits any access bits.
+3. **Disk** should show magic `10203040`, 65,536 filesystem blocks, sector 2 and buffer `80203100`. The used length is 1,025 bytes including a one-byte status of zero. Type `89ABCDEF` in Disk B19 to change the input medium. The value at B7, read back from the completed buffer, should change. Clear B19 to restore the original bytes.
+4. Change **Timing** B7 to stop earlier. A budget of 1 executes nine instructions in machine mode. Use 14,592 with page fill ON for a full run. Each row after the stop holds the last state.
 
-To measure, wait for Excel to finish the initial calculation. Time F9 until Excel is ready, repeat three times and put the median seconds in `Timing!D7`. For short runs, time ten recalculations together and divide by ten. Record the Excel version, processor, budget, page fill setting and `Timing!G7` rate. Clear D7 between settings. Rates include workbook overhead and all the held rows. A volatile `0*NOW()` requests recalculation without supplying guest time.
+| Block budget, fill ON | Instructions | Next PC | Next operation |
+|---:|---:|---|---|
+| 2,665 | 4,828 | `80001D10` | First call to `kvmmap` |
+| 8,421 | 19,081 | `80002068` | Install the kernel page table |
+| 8,432 | 19,100 | `80003248` | Initialize processes under Sv39 |
+| 11,792 | 24,149 | `8000AE78` | Initialize the virtio disk |
+| 12,271 | 27,020 | `800035BC` | Create the first process |
+| 13,506 | 31,064 | `800046E0` | Enter the scheduler |
+| 13,615 | 31,231 | `80004854` | Run `forkret` on the new stack |
+| 13,721 | 31,400 | `80006108` | Start filesystem initialization |
+| 14,369 and up | 32,303 | `8000B45C` | Service the disk notification |
 
-### How the formulas work
+With `Timing!B24` OFF the workbook intentionally stops at the first `kvmmap` to keep individual stores within Excel's text limit. Compare 3,240 blocks OFF with 2,665 ON. Both runs execute 4,828 instructions and clear the same page. The packed states are 15,001 and 2,223 characters respectively.
 
-[compiler.mjs](compiler.mjs) reads the ELF symbols and machine words of the early kernel functions. It splits them at control transfers, targets, stores and a width limit of 12 instructions. It emits 390 blocks as named `LAMBDA` functions. `LET` bindings forward intermediate register values. Excel selects the next function using the current PC, `MATCH` and `CHOOSE`. Conditional branches depend on live values. The generator never runs the guest to decide which path to take.
+To measure throughput, time F9 until Excel is ready, repeat three times and put the median seconds in `Timing!D7`. Record the Excel version, processor, budget, fill setting and `Timing!G7` rate. Clear D7 between settings. Rates include held rows and the display formulas. A volatile `0*NOW()` requests recalculation without supplying guest time.
 
-- **Blocks** lists each entry PC, function name and original words. Use Formulas → Name Manager to inspect the translated arithmetic and branches.
+## Inspect the machine
+
+[compiler.mjs](compiler.mjs) splits selected kernel functions into 1,790 blocks at branch targets, memory operations, control transfers, page boundaries and a width limit of 12 instructions. It compiles the ELF machine words into named `LAMBDA` functions. `LET` forwards intermediate register values. The generator never runs the guest to decide which path to take.
+
+- **Blocks** links short Excel names to PCs, functions, original words and memory operands. Formulas → Name Manager exposes the generated arithmetic and branches.
 - **Pages** contains 2,048 initial 4 KiB pages covering the low 8 MiB of guest RAM. Each page stores 512 little-endian words in hex, with the most significant digit of each word first.
-- **Clock** starts with the reset state in B2. Each row depends on the preceding row. The state carries the PC, count, 32 integer registers, 11 control registers, privilege, UART and changed memory. **CPU** unpacks the last state. Integers use two 32-bit halves with 16-bit multiplication limbs to avoid loss of precision.
-- **Source** identifies the input ELF and includes the xv6 license. This file specializes a fixed kernel build with immutable instructions. An unknown PC fails the lookup. It cannot run arbitrary binaries.
+- **Clock** starts with the reset state in B2. Column F uses the PC to select a block. Columns G through K translate fetches and L through Q handle data accesses. Column R holds an additional group of executable pages to stay under Excel's formula length limit. B publishes one state per row. The workbook uses 1,818 named formulas.
+- **CPU** unpacks the final CPU state. Each clock state holds the PC, count, 32 integer registers, 12 control registers, privilege, UART, device registers and changed memory. Integers use two 32-bit halves and 16-bit multiplication limbs.
+- **Source** identifies the input ELF and includes the xv6 license. Instructions are immutable. The workbook accepts only known PCs with executable identity mappings once paging is active. Invalid translations stop evaluation with an error. General fault and trap handling is pending.
 
-[fill.mjs](fill.mjs) recognizes an 11-instruction loop by its exact machine words. When the loop would fill an aligned, untouched page of ordinary RAM, one formula advances the pointers, count and PC for **64 trips, or 704 guest instructions**. It checks the machine state, access configuration, length, bounds and timer deadline. Otherwise it executes the original store.
+[paging.mjs](paging.mjs) implements the supervisor address range used by xv6. Each level gets its own cell. The walker checks page validity, access permissions and superpage alignment. It commits Accessed and Dirty updates in order. The stack and trampoline use 4 KiB pages. Kernel text, data and the interrupt controller use 2 MiB pages.
 
-A 4 KiB fill would normally leave 512 changed words at 25 characters each. A page marker, five address digits and the 16-digit pattern take 22 characters. Reads check individual word overrides first, then the page pattern, then the ELF image. The tests include a nonzero pattern and an overwrite of half a word so an ignored fill cannot pass just because RAM started at zero.
+[fill.mjs](fill.mjs) recognizes an 11-instruction loop by its machine words. An aligned, untouched page of writable identity-mapped RAM can be filled in one row representing 64 trips or 704 guest instructions. The guard checks privilege, access configuration, length, bounds and timer deadline. A page pattern costs 22 characters instead of 12,800 characters of separate stores. Word overrides take precedence over page patterns. The full run combines twelve page fills.
+
+[devices.mjs](devices.mjs) implements the interrupt controller and disk registers used at startup. [dma.mjs](dma.mjs) generates the **DMA** sheet. It follows the queue addresses and three descriptors from guest RAM and validates the request. The only medium in this file is the first 4 KiB of the built `fs.img`. It supports the first aligned, direct 1 KiB read. A write, malformed chain, out-of-range buffer or missing sector fails closed. B164 contains the packed state after completion, including the pending IRQ. No host function services the request during recalculation.
 
 ## Test the limits separately
 
@@ -58,9 +68,9 @@ outputs/xlsx-env/bin/python -m pip install XlsxWriter==3.2.9
 PYTHON=outputs/xlsx-env/bin/python node excel/build.mjs
 ```
 
-The generator writes to `outputs/excel/`. [check.mjs](check.mjs) evaluates the emitted expressions with a small [formula interpreter](evaluator.mjs) and compares them with [rv.mjs](../rv.mjs) at every block boundary. A second compilation uses one instruction per block. The comparison covers PC, count, integer and control registers, privilege, UART output and 568 modified RAM words. Additional tests exercise invalid accesses, fill exclusions and the RV32I loop.
+The generator writes to `outputs/excel/`. [check.mjs](check.mjs) evaluates the emitted expressions with a small [formula interpreter](evaluator.mjs) and compares them with [rv.mjs](../rv.mjs) at every block boundary. The comparison covers PC, count, integer and control registers, privilege, UART output, device registers and 7,113 touched RAM words at the first notification. The DMA test compares all resulting memory and device changes with the reference device. A second compilation checks the first 4,828 instructions individually. Additional tests cover 306 Sv39 access combinations, invalid requests, page fills and the RV32I loop.
 
-[recalculate.py](recalculate.py) is an optional independent check using Aspose.Cells for Python via .NET. It reads the saved files and never writes them back. The recorded check used `aspose-cells-python==26.12.0`. Run `python3 excel/recalculate.py excel` with that package installed to verify the checked-in copies. Omit the last argument to test a rebuild. Both fill modes matched SHA-256 over **all 2,049 packed states** in order, including reset and held rows. It also verified the changed banner byte and all three Burst outputs above. This checks a second formula engine. Microsoft Excel compatibility still needs a desktop run.
+[recalculate.py](recalculate.py) is an optional independent check using Aspose.Cells for Python via .NET. It reads the saved files and never writes them back. The recorded check used `aspose-cells-python==26.12.0`. Run `python3 excel/recalculate.py excel` with that package installed to verify the checked-in copies. Omit the last argument to test a rebuild. Both test programs compare against [trace.json](trace.json). The digest for each fill mode covers **14,593 packed states**, starting at reset and including held rows. The input is uppercase ASCII with a single newline between states and no trailing newline. A separate digest covers the packed state after DMA. These checksums are test inputs only. The workbook generator never reads them. The independent test also changes the disk magic and banner, probes a guard page and checks the three Burst outputs above. This checks a second formula engine. Microsoft Excel compatibility still needs a desktop run.
 
 ## Guest measurements
 
@@ -99,12 +109,10 @@ node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 65000000 '--cmd=doom -warp 1 1 -nosound -step' --frame
 ```
 
-## Beyond the first page table
+## Remaining work
 
-The two immediate limits are the 8,192-character formula ceiling for dispatch and the 32,767-character cell ceiling for accumulated writes. Simply adding clock rows will hit both.
+The state grows to 28,837 characters at notification and 32,087 after the transfer, leaving 680 characters. Excel's cell limit is 32,767 characters. The next disk block would overflow it.
 
-1. **Split dispatch by executable page.** Use the translated physical page and in-page PC to select a group of functions. Check execute permission and page identity before using a compiled block. Changed code, pending interrupts and possible faults need a precise instruction-at-a-time path. First milestone: compare every page-table write through the first `satp` switch.
-2. **Commit sparse writes in batches.** Put changed pages into a second bank tagged with the next epoch. Keep reading the old bank plus in-flight writes until every modified page acknowledges that epoch. Publish CPU and memory together, then clear the short write log. Test repeated F9, interrupted calculations and reopening before depending on persistence.
-3. **Use the same guards for copies and disk transfers.** Fold aligned copies only up to the next page boundary, interrupt or device register. Keep ordinary filesystem reads, privilege checks and process scheduling in the guest. Validate the shell and `check` first, then compare the first frame and subsequent input-driven frames with the reference machines.
-
-Keeping RV64 lets the same executable serve as the test input on all three machines. The RV32I probe measures one possible tradeoff before committing to a second OS port.
+1. Flush modified words to page cells, keep the previous bank readable, and publish the next state only after every changed page acknowledges the same generation. Test interrupted calculations, repeated F9 and reopening.
+2. Handle the pending disk interrupt. Check the trap frame, interrupt acknowledgement, used-ring consumption and wakeup of PID 1 against the reference machine.
+3. Expand the disk window to the full filesystem. Verify `/init` and its executable pages before translating user code. Boot the shell, run `check`, then compare input-driven frames with the host measurements above.

@@ -10,9 +10,11 @@ The virtual timebase is 10,000,000 ticks per virtual second, matching QEMU virt.
 
 CPU state, page writes, page-table A/D changes, device queues, interrupt state and disk writes belong to one epoch. Readers use the committed version. Prepare writes, collect real bank acknowledgements, then publish the new epoch. A repeated pulse is idempotent. Faulting instructions discard their uncommitted changes before committing the trap. Disk completion follows committed DMA/status/used-ring writes. WFI advances virtual time to interrupt delivery; PAUSE stops virtual time. Save/reopen must recover the last committed epoch.
 
-## Excel early boot
+## Excel kernel startup
 
-[The Excel build](excel/README.md) translates a subset of the RV64 kernel from the same ELF. It uses the first 8 MiB of physical memory and an ordered chain of formula results. It stops at the first call to `kvmmap`. Each recalculation starts from reset. There is no persistent epoch, disk or MMU in this workbook yet.
+[The Excel build](excel/README.md) translates a subset of the RV64 kernel from the same ELF. It uses the first 8 MiB of physical memory and an ordered chain of formula results. Each recalculation starts from reset. The first 32,303 instructions include the switch to Sv39 and the first process context switch. Supervisor page walks check execute, read and write permission and update the Accessed and Dirty bits. An invalid translation stops the workbook. Guest trap delivery and persistent epochs are pending.
+
+The first write of zero to the queue notification register at `0x10001050` freezes the CPU and starts the DMA sheet. It follows the available ring and a direct three-descriptor chain. The disk window holds bytes 0–4095 of the actual build. The supported transaction reads 1 KiB into an aligned RAM buffer. It writes the status byte and used-ring entry before publishing the used index and interrupt status. `DMA!B164` is the state after the transfer, before the next CPU instruction. There is no interrupt handler execution, mutable disk or general queue service in this workbook yet.
 
 ## Guest framebuffer
 

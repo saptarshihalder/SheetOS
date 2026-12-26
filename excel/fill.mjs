@@ -20,11 +20,11 @@ export function specialize(image,block,names) {
   names[original] = names[block.name]
   const r = n => `MID(_s,${offset(n)},16)`
   const exit = hex(block.pc+loopWords.length*4)
-  names[block.name] = excel(`LAMBDA(_s,LET(
+  names[block.name] = excel(`LAMBDA(_s,_pa,LET(
     _ptr,${r(12)},_addr,rv_lo(_ptr),_page,LEFT(RIGHT(_ptr,8),5),
     _end,HEX2DEC(MID(_s,9,8))+${fillCount},
-    _can,AND(Timing!$B$24="ON",
-      ${r(mode)}=${literal(1)},${r(slot(0x180))}=${literal(0)},
+    _can,AND(_pa=_addr,Timing!$B$24="ON",
+      ${r(mode)}=${literal(1)},
       ${r(slot(0x300))}=${literal(128)},${r(slot(0x3a0))}=${literal(15)},
       ${r(slot(0x3b0))}=${literal(0x3fffffffffffffn)},
       rv_lo(${r(slot(0x14d))})>_end,
@@ -32,6 +32,6 @@ export function specialize(image,block,names) {
       ${r(13)}=${literal(4096)},${r(15)}=${literal(63)},
       IFERROR(FIND("#"&_page,_s),0)=0,IFERROR(FIND("@"&_page,_s),0)=0),
     IF(_can,"${exit}"&DEC2HEX(_end,8)&MID(_s,17,192)&rv_addi(_ptr,4096)&${literal(0)}
-        &MID(_s,${offset(14)},32767)&"@"&_page&${r(14)},${original}(_s))))`)
+        &MID(_s,${offset(14)},32767)&"@"&_page&${r(14)},${original}(_s,_pa))))`)
   block.fill = true
 }

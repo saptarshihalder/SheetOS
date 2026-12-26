@@ -1,10 +1,10 @@
 # SheetOS
 
-SheetOS is a single-hart RV64 port of MIT's xv6 Unix. The full shell and DOOM run under QEMU and the reference emulator. The Excel workbook now runs the first **4,828 kernel instructions** through allocation and clearing of the first page table. It stops at `kvmmap`, before paging, the shell or DOOM.
+SheetOS is a single-hart RV64 port of MIT's xv6 Unix. The full shell and DOOM run under QEMU and the reference emulator. The Excel workbook runs **32,303 kernel instructions** from reset. It enables Sv39 paging, schedules PID 1 and reads the filesystem superblock through a formula-based virtio device. It stops with the first disk interrupt pending, before loading `/init` or running any user code.
 
 ## Try the Excel workbooks
 
-- [SheetOS-Boot.xlsx](excel/SheetOS-Boot.xlsx) translates the compiled kernel into named Excel formulas. Open the file in desktop Microsoft 365 and press F9. Try changing the first banner byte in `Console!B19` and switching page filling off in `Timing!B24`.
+- [SheetOS-Boot.xlsx](excel/SheetOS-Boot.xlsx) translates the compiled kernel into named Excel formulas. Open the file in desktop Microsoft 365 and press F9. Inspect PID 1 on **Memory**. Try changing the first banner byte in `Console!B19` or the superblock magic in `Disk!B19` and watch the resulting guest RAM.
 - [SheetOS-Probe.xlsx](excel/SheetOS-Probe.xlsx) measures a fixed RV32I loop and tests whether a circular counter survives a save and reopen. Open it separately because iteration settings can affect other workbooks.
 
 Both files are macro-free. The formulas have been checked against the reference CPU and the saved files recalculated in Aspose.Cells. Desktop Excel timings and save/reopen behavior remain unverified. [Workbook guide, test procedure and measurements](excel/README.md).

@@ -12,7 +12,7 @@ class CellError extends Error {}
 const fail = message => { throw new CellError(message) }
 const slice = (s,n,l) => n<1 || l<0 ? fail('Invalid MID') : s.slice(n-1,n-1+l)
 const builtin = {
-  INT:Math.floor, MOD:(a,b)=>a-b*Math.floor(a/b),
+  LEN:s=>s.length, INT:Math.floor, MOD:(a,b)=>a-b*Math.floor(a/b),
   AND:(...xs)=>xs.every(Boolean), OR:(...xs)=>xs.some(Boolean), NOT:a=>!a,
   LEFT:(s,n)=>s.slice(0,n), RIGHT:(s,n)=>s.slice(-n), MID:slice,
   REPLACE:(s,n,l,t)=>s.slice(0,n-1)+t+s.slice(n-1+l),
@@ -24,8 +24,9 @@ const builtin = {
     return s.padStart(n,'0')
   },
   HEX2DEC:s=>{
-    if (!/^[0-9A-F]{1,8}$/.test(s)) fail('Invalid HEX2DEC '+s)
-    return Number.parseInt(s,16)
+    if (!/^[0-9A-F]{1,10}$/.test(s)) fail('Invalid HEX2DEC '+s)
+    const x = Number.parseInt(s,16)
+    return x>=2**39 ? x-2**40 : x
   },
   BITAND:(a,b)=>(a&b)>>>0, BITOR:(a,b)=>(a|b)>>>0, BITXOR:(a,b)=>(a^b)>>>0,
   MATCH:(x,list,exact)=>exact===0 && list.includes(x) ? list.indexOf(x)+1 : fail('Unknown PC '+x.toString(16)),
@@ -94,8 +95,14 @@ function parse(source,globals) {
     if (name==='CHOOSE') {
       assert.equal(take(),'(')
       const state = expr()
+      assert.equal(take(),',')
+      const pa = expr()
       assert.equal(take(),')')
-      return ctx=>args[args[0](ctx)](ctx)(state(ctx))
+      return ctx=>{
+        const i=args[0](ctx)
+        if (!Number.isInteger(i) || i<1 || i>=args.length) fail('Invalid selector '+i)
+        return args[i](ctx)(state(ctx),pa(ctx))
+      }
     }
     if (name==='IFERROR') return ctx=>{
       try { return args[0](ctx) } catch(e) { if (e instanceof CellError) return args[1](ctx); throw e }
@@ -116,21 +123,37 @@ function parse(source,globals) {
   return root(Object.create(null))
 }
 
-export function evaluate({names,blocks,pages,pageCount,select,lookup},fill=true) {
+export function evaluate({names,blocks,pages,pageCount,select,lookup,pipeline,dma},fill=true) {
   const env = {
     'Timing!$B$24':fill ? "ON" : "OFF",
     ['Blocks!$A$2:$A$'+(blocks.length+1)]:blocks.map(b=>b.pc),
     ['Pages!$B$2:$B$'+(pageCount+1)]:Array.from({length:pageCount},(_,i)=>pages[i] ?? '0'.repeat(8192))
+  }
+  for (const [i,col] of ['G','H','I'].entries()) {
+    env['Blocks!$'+col+'$2:$'+col+'$'+(blocks.length+1)] = blocks.map(b=>b.access?.[i]??0)
   }
   for (const name of Object.keys(names)) env[name]=null
   for (const [name,source] of Object.entries(names)) {
     try { env[name]=parse(source,env) }
     catch(e) { throw Error('Invalid formula '+name+': '+source,{cause:e}) }
   }
-  // Exercise the same two cell formulas written to columns F and B.
-  const match = parse('LAMBDA(_xlpm._pc,'+lookup.replaceAll('_pc','_xlpm._pc')+')',env)
-  const choose = parse('LAMBDA(_xlpm._state,_xlpm._index,'+select
-    .replaceAll('_state','_xlpm._state').replaceAll('_index','_xlpm._index')+')',env)
-  env.rv_next = state => choose(state,match(state.slice(0,8)))
+  const match = parse('LAMBDA(_xlpm._pc,_xlpm._state,'+lookup
+    .replaceAll('_pc','_xlpm._pc').replaceAll('_state','_xlpm._state')+')',env)
+  for (const key of ['_state','_index',...Object.keys(pipeline).map(c=>'_'+c)]) env[key] = null
+  const columns = Object.entries(pipeline).map(([k,v])=>['_'+k,parse('LAMBDA(_xlpm._unused,'+v+')',env)])
+  const choose = parse('LAMBDA(_xlpm._unused,'+select+')',env)
+  env.rv_next = state => {
+    env._state = state
+    env._index = match(state.slice(0,8),state)
+    for (const [key,calculate] of columns) env[key]=calculate(0)
+    return choose(0)
+  }
+  env.rv_dma = (state,disk) => {
+    const bus = {...env,B1:state,B2:disk}
+    for (const [cell,{formula}] of Object.entries(dma)) {
+      bus[cell]=parse('LAMBDA(_xlpm._unused,'+formula+')',bus)(0)
+    }
+    return bus
+  }
   return env
 }

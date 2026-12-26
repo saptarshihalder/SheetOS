@@ -1,10 +1,13 @@
 // The workbook stores integers as 16 hex digits, high limb first. Arithmetic
 // never gives Excel a whole RV64 integer as a floating point number.
+import {paging} from './paging.mjs'
+import {devices} from './devices.mjs'
+
 export const base = 0x80000000
 export const pageCount = 2048
 export const hex = (x,n=8) => BigInt.asUintN(4*n,BigInt(x)).toString(16).toUpperCase().padStart(n,'0')
 export const literal = x => '"'+hex(x,16)+'"'
-export const csrs = [0x300,0x341,0x180,0x302,0x303,0x304,0x3b0,0x3a0,0x30a,0x306,0x14d]
+export const csrs = [0x300,0x341,0x180,0x302,0x303,0x304,0x3b0,0x3a0,0x30a,0x306,0x14d,0x105]
 export const slot = csr => {
   if (!csrs.includes(csr)) throw Error('Unsupported CSR ' + csr.toString(16))
   return 32+csrs.indexOf(csr)
@@ -33,6 +36,8 @@ export function excel(source) {
 export function library() {
   const f = {}
   const add = (name,body) => { f['rv_'+name] = excel('LAMBDA('+body+')') }
+  paging(add)
+  devices(add)
   add('lo','_v,HEX2DEC(RIGHT(_v,8))')
   add('hi','_v,HEX2DEC(LEFT(_v,8))')
   add('pack','_h,_l,DEC2HEX(MOD(_h,4294967296),8)&DEC2HEX(MOD(_l,4294967296),8)')
@@ -87,14 +92,14 @@ export function library() {
          IF(_fill>0,MID(_m,_fill+6,16),
            MID(INDEX(Pages!$B$2:$B$${pageCount+1},1+INT(_r/4096)),1+16*INT(MOD(_r,4096)/8),16)))))))`)
   add('load',`_m,_a,_n,IF(MOD(_a,_n)<>0,NA(),
-    MID(rv_read(_m,_a),17-2*(MOD(_a,8)+_n),2*_n))`)
+    IF(AND(_a<${base},_n=4),rv_ioread(_m,_a),MID(rv_read(_m,_a),17-2*(MOD(_a,8)+_n),2*_n)))`)
   add('store',`_m,_a,_n,_v,IF(MOD(_a,_n)<>0,NA(),
-    LET(_old,rv_read(_m,_a),_new,REPLACE(_old,17-2*(MOD(_a,8)+_n),2*_n,RIGHT(_v,2*_n)),
+    IF(AND(_a<${base},_n=4),rv_iowrite(_m,_a,_v),LET(_old,rv_read(_m,_a),_new,REPLACE(_old,17-2*(MOD(_a,8)+_n),2*_n,RIGHT(_v,2*_n)),
     IF(_a<${base},
       IF(_n<>1,NA(),IF(AND(_a=268435456,HEX2DEC(MID(_old,9,2))<128),
         REPLACE(_m,FIND("!",_m),0,RIGHT(_v,2)),REPLACE(_m,1,16,_new))),
       LET(_key,rv_tag(_a),_pos,IFERROR(FIND(_key,_m),0),
-        IF(_pos=0,_m&_key&_new,REPLACE(_m,_pos+9,16,_new))))))`)
+        IF(_pos=0,_m&_key&_new,REPLACE(_m,_pos+9,16,_new)))))))`)
   add('console',`_s,LET(_p,${tail+16},_size,FIND("!",_s)-_p,
     IF(_size=0,"",REDUCE("",SEQUENCE(_size/2),
       LAMBDA(_txt,_i,_txt&CHAR(HEX2DEC(MID(_s,_p+2*(_i-1),2)))))))`)

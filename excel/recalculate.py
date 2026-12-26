@@ -1,6 +1,7 @@
 """Optional independent, in-memory workbook test. No saved state is written."""
 from hashlib import sha256
 from pathlib import Path
+import json
 import sys
 
 from aspose.cells import Workbook
@@ -8,31 +9,57 @@ from aspose.cells import Workbook
 folder = Path(sys.argv[1] if len(sys.argv) > 1 else "outputs/excel")
 boot = Workbook(str(folder / "SheetOS-Boot.xlsx"))
 console, timing, clock = (boot.worksheets[i].cells for i in range(3))
-# Digests from node excel/check.mjs, including reset and the final held rows.
-expected = {
-    "ON": "a62a39f7063ac1ea99f1b1e5e4709c6559f436f8623f7628a783a38211618d18",
-    "OFF": "3c11166ecc57baa4f0548040ed5b81fd49872d347bc9209223f6d3fe63133507",
-}
-for mode, digest in expected.items():
+memory, disk, dma = (boot.worksheets[i].cells for i in range(6,9))
+# The interpreter and the independent engine must agree on every state.
+expected = json.loads(Path(__file__).with_name("trace.json").read_text())
+for mode, digest in expected["clockSha256"].items():
     timing.get("B24").put_value(mode)
     boot.calculate_formula()
-    states = [clock.get(f"B{row}").value.upper() for row in range(2, 2051)]
-    actual = sha256("\n".join(states).encode("ascii")).hexdigest()
-    assert digest == actual, (mode, actual, states[-1][:16])
+    trace = sha256()
+    for row in range(2, expected["rows"]+3):
+        state = clock.get(f"B{row}").value
+        assert isinstance(state, str) and len(state)>=753, (mode, row, str(state)[:16])
+        if row>2:
+            trace.update(b"\n")
+        trace.update(state.upper().encode("ascii"))
+    assert digest == trace.hexdigest(), (mode, trace.hexdigest())
     assert console.get("B7").value == "\nxv6 kernel is booting\n\n"
-    assert console.get("E13").value == 4828
     assert console.get("G13").value == "Supervisor"
-    assert console.get("B26").value.upper() == "80291000"
-    print("ok page fill", mode, actual)
+    if mode=="ON":
+        assert console.get("E13").value == 32303
+        assert console.get("B13").value.upper() == "8000B45C"
+        assert console.get("B26").value.upper() == "3FFFFFDEC0"
+        for cell, value in {"B7":"8000000000080291","E7":1,"G7":"RUNNING",
+                            "B24":"3FFFFFD000","G11":"80297000","E24":8,"G24":15}.items():
+            actual = str(memory.get(cell).value).upper() if isinstance(value,str) else memory.get(cell).value
+            assert actual == value, (cell, actual, value)
+        transferred = dma.get("B164").value.upper().encode("ascii")
+        assert sha256(transferred).hexdigest() == expected["dmaSha256"]
+        for cell, value in {"B7":"10203040","E7":65536,"G7":1,"B11":"80203100","E11":2,
+                            "G11":1024,"B15":1025,"E15":1,"G15":"00"}.items():
+            assert disk.get(cell).value == value, (cell,disk.get(cell).value,value)
+        print("ok first virtio read and completion")
+        disk.get("B19").put_value("89ABCDEF")
+        memory.get("B11").put_value("3FFFFFC000")
+        boot.calculate_formula()
+        assert disk.get("B7").value.upper() == "89ABCDEF"
+        assert memory.get("G11").value == "Blocked"
+        print("ok altered disk and kernel stack guard")
+    else:
+        assert disk.get("B7").value == "Waiting"
+        assert console.get("E13").value == 4828
+        assert console.get("B13").value.upper() == "80001D10"
+    print("ok page fill",mode,trace.hexdigest())
 
 timing.get("B7").put_value(1)
 boot.calculate_formula()
 assert console.get("E13").value == 9 and console.get("G13").value == "Machine"
-timing.get("B7").put_value(2048)
+timing.get("B7").put_value(2665)
 timing.get("B24").put_value("ON")
 console.get("B19").put_value("Z")
 boot.calculate_formula()
 assert console.get("B7").value == "\nZv6 kernel is booting\n\n"
+assert console.get("E13").value == 4828
 print("ok block budget and ROM patch")
 
 probe = Workbook(str(folder / "SheetOS-Probe.xlsx"))
