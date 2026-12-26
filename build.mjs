@@ -25,6 +25,24 @@ export class Disk{
   finish(){for(const n of this.nodes.values()){const at=(this.inodes+Math.floor(n.ino/16))*1024+(n.ino%16)*64;this.b.writeUInt16LE(n.type,at);this.b.writeUInt16LE(n.major,at+2);this.b.writeUInt16LE(n.minor,at+4);this.b.writeUInt16LE(n.nlink,at+6);this.b.writeUInt32LE(n.size,at+8);n.ptr.forEach((v,i)=>this.b.writeUInt32LE(v,at+12+i*4))}for(let i=0;i<this.free;i++)this.b[this.bitmap*1024+(i>>>3)]|=1<<(i&7);return this.b}
   read(n){const b=Buffer.alloc(n.size);for(let i=0;i<n.size;i+=1024)this.b.copy(b,i,this.block(n,Math.floor(i/1024))*1024,this.block(n,Math.floor(i/1024))*1024+Math.min(1024,n.size-i));return b}
 }
+// Use the same disk layout when packaging a kernel and a subset of its
+// programs for the workbook. The host build keeps its original fs.img.
+export async function guestDisk(programs){
+  const disk=new Disk()
+  for(const name of ['bin','dev','tmp','home'])disk.dir('/'+name,1)
+  disk.dir('/home/user',disk.paths.get('/home').ino)
+  disk.dir('/share',1)
+  disk.dir('/share/doom',disk.paths.get('/share').ino)
+  for(const n of programs){
+    const data=await fs.readFile(path.join(out,n))
+    disk.add('/'+n,data)
+    disk.add('/bin/'+n,data)
+  }
+  if(programs.includes('doom'))
+    disk.add('/share/doom/doom1.wad',await fs.readFile(path.join(root,'doom1.wad')))
+  disk.add('/README','SheetOS xv6 / RISC-V. Kernel and user programs must execute in Sheets formulas.\n')
+  return disk
+}
 export async function build(){
   await fs.mkdir(out,{recursive:true});await fs.mkdir(cache,{recursive:true})
   const version=(await new Promise((ok,no)=>{let p=spawn(zig,['version'],{windowsHide:true}),s='';p.stdout.on('data',b=>s+=b);p.on('error',no);p.on('close',c=>c?no(Error('compiler failed')):ok(s.trim()))}));assert.equal(version,pins.compiler.version,'compiler version mismatch')
@@ -37,10 +55,9 @@ export async function build(){
   const programs=['init','sh','echo','cat','ls','mkdir','rm','ln','kill','grep','wc','forktest','usertests','stressfs','grind','zombie','sync','check','help','ps'];
   await pool(programs,async n=>{await cc(`user/${n}.c`);await link('user/user.ld','main',`${relOut}/${n}`,[`user/${n}.o`,...libs.map(l=>`user/${l}.o`),`${relOut}/usys.o`])})
   await run([...flags,'-c','../c.c','-o',`${relOut}/c.o`]);await run([...flags,'-c','../ctest.c','-o',`${relOut}/ctest.o`]);await link('user/user.ld','main',`${relOut}/ctest`,[`${relOut}/c.o`,`${relOut}/ctest.o`],true);programs.push('ctest')
-  const disk=new Disk();disk.dir('/bin',1);disk.dir('/dev',1);disk.dir('/tmp',1);disk.dir('/home',1);disk.dir('/home/user',disk.paths.get('/home').ino);disk.dir('/share',1);disk.dir('/share/doom',disk.paths.get('/share').ino)
-  for(const n of programs){const data=await fs.readFile(path.join(out,n));disk.add('/'+n,data);disk.add('/bin/'+n,data)}
-  try {const data=await fs.readFile(path.join(out,'doom'));disk.add('/doom',data);disk.add('/bin/doom',data);disk.add('/share/doom/doom1.wad',await fs.readFile(path.join(root,'doom1.wad')));programs.push('doom')} catch(e){if(e.code!=='ENOENT')throw e}
-  disk.add('/README','SheetOS xv6 / RISC-V. Kernel and user programs must execute in Sheets formulas.\n');await fs.writeFile(path.join(out,'fs.img'),disk.finish())
+  try {await fs.access(path.join(out,'doom'));programs.push('doom')} catch(e){if(e.code!=='ENOENT')throw e}
+  const disk=await guestDisk(programs)
+  await fs.writeFile(path.join(out,'fs.img'),disk.finish())
   const hashes={};for(const n of ['kernel.elf','fs.img',...programs]){const b=await fs.readFile(path.join(out,n));hashes[n]=createHash('sha256').update(b).digest('hex');if(n!=='fs.img'){assert.equal(b.readUInt16LE(16),2,'expected executable ELF');assert.equal(b.readUInt32LE(48)&7,0,'unsupported compressed or float ABI');assert(b.readUInt16LE(56)>0,'missing load headers');if(n!=='kernel.elf')for(let i=0,p=Number(b.readBigUInt64LE(32));i<b.readUInt16LE(56);i++,p+=b.readUInt16LE(54))if(b.readUInt32LE(p)===1)assert.equal(b.readBigUInt64LE(p+16)%4096n,0n,'xv6 needs page-aligned ELF segments')}}await fs.writeFile(path.join(out,'build.json'),JSON.stringify({compiler:version,pins,hashes,programs,usedBlocks:disk.free},null,2));console.log(`built kernel + ${programs.length} programs + ${disk.b.length} byte disk`)
 }
 export async function doom(){

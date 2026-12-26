@@ -1,5 +1,7 @@
 # xv6 startup in Excel
 
+For the writable machine and the shell, see [SheetOS Live](live/README.md). The rest of this page covers the older, bounded boot test and the speed probe.
+
 [Boot workbook](SheetOS-Boot.xlsx) · [Throughput and iteration probe](SheetOS-Probe.xlsx) · [Raw host measurements](measurements.json)
 
 The workbook starts at the RV64 kernel entry point and runs through the **first virtio disk read**. xv6 prints its banner, builds page tables, enables Sv39, initializes the process table and disk driver, creates PID 1, and switches to its kernel stack. In `forkret`, the process calls `fsinit` and requests the filesystem superblock.

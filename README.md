@@ -1,13 +1,14 @@
 # SheetOS
 
-SheetOS is a single-hart RV64 port of MIT's xv6 Unix. The full shell and DOOM run under QEMU and the reference emulator. The Excel workbook runs **32,303 kernel instructions** from reset. It enables Sv39 paging, schedules PID 1 and reads the filesystem superblock through a formula-based virtio device. It stops with the first disk interrupt pending, before loading `/init` or running any user code.
+SheetOS is a single-hart RV64 port of MIT's xv6 Unix. [SheetOS Live](excel/SheetOS-Live.xlsx) implements its CPU, memory, disk and peripherals with Excel formulas. Running those formulas in a host test harness boots xv6 to the shell. **A complete run in Microsoft Excel is still unverified.**
 
 ## Try the Excel workbooks
 
+- [SheetOS-Live.xlsx](excel/SheetOS-Live.xlsx) starts from reset with a writable disk and 21 Unix programs. Open it by itself in Microsoft 365 desktop. Follow the [first-run checks](excel/live/README.md#first-five-minutes-in-desktop-excel) before running a long calculation. The [builder](excel/live/README.md#package-an-existing-guest) also accepts your full guest disk.
 - [SheetOS-Boot.xlsx](excel/SheetOS-Boot.xlsx) translates the compiled kernel into named Excel formulas. Open the file in desktop Microsoft 365 and press F9. Inspect PID 1 on **Memory**. Try changing the first banner byte in `Console!B19` or the superblock magic in `Disk!B19` and watch the resulting guest RAM.
 - [SheetOS-Probe.xlsx](excel/SheetOS-Probe.xlsx) measures a fixed RV32I loop and tests whether a circular counter survives a save and reopen. Open it separately because iteration settings can affect other workbooks.
 
-Both files are macro-free. The formulas have been checked against the reference CPU and the saved files recalculated in Aspose.Cells. Desktop Excel timings and save/reopen behavior remain unverified. [Workbook guide, test procedure and measurements](excel/README.md).
+All three files are macro-free. The older [Boot and Probe workbooks](excel/README.md) were recalculated in Aspose.Cells. For Live, an independent engine checked two 128-cycle batches from the saved workbook, including the page commits. Desktop Excel timing, iteration order and save/reopen behavior remain unverified.
 
 ## Open in the cloud
 
@@ -21,7 +22,15 @@ The browser receives completed RGBA pixels and sends keys and shell input. The Q
 
 ## Status
 
-This branch is an implementation in progress. It is not the completed code30 release.
+The Excel and Google Sheets targets have different runtimes and test coverage.
+
+### Excel formula tests
+
+- The live CPU fetched instructions from RAM and reached the full-disk prompt after 1,785,024 cycles. The comparison with the reference machine covered 6,960 batch boundaries. The smaller utilities disk reached its prompt after 1,765,742 cycles.
+- The independent saved-file test checked RESET, RUN, HOLD, UART output and delayed page commits. A host harness supplied the calculation order.
+- [Run instructions, verification commands and machine limits](excel/live/README.md)
+
+### Google Sheets prototype
 
 Verified inside Google Sheets:
 
@@ -79,6 +88,7 @@ node oracle.mjs test
 node build.mjs doom
 node build.mjs build
 node excel/check.mjs
+node excel/live/test.mjs
 node play.mjs
 node boot.mjs outputs/rv/kernel.elf outputs/rv/fs.img 30000000
 ```
