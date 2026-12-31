@@ -1,0 +1,74 @@
+{
+  "oracle": "QEMU",
+  "kernel": "9bfc1b4518e8a6cf3cdb6cf16ebb381da38f8f43ccf91ef6580662bc4ef4b729",
+  "disk": "b94e444e500e96978cc2e0bd9858700c8b04f02e64869e1027c3668207f3aa71",
+  "command": "doom -warp 1 1 -nosound -step -trace",
+  "input": [
+    {
+      "after": 2,
+      "key": 4
+    },
+    {
+      "after": 6,
+      "key": -4
+    }
+  ],
+  "frames": [
+    {
+      "id": 1,
+      "tick": 2,
+      "angle": 1073741824,
+      "expectedAck": 0,
+      "sha256": "b0b061664cd7fe320d0e014c4a3efe4906a48a8dccc78262ca325e2e8323bb55"
+    },
+    {
+      "id": 2,
+      "tick": 3,
+      "angle": 1073741824,
+      "expectedAck": 0,
+      "sha256": "68d126bc44daf1be1f6eb1fe07194838cd87081f2e6dc75905aab773445b2270"
+    },
+    {
+      "id": 3,
+      "tick": 4,
+      "angle": 1052770304,
+      "expectedAck": 1,
+      "sha256": "32ac9ef8674f0cb14772ea9947b76952039a1df517516ed5abc712ac6a04beb3"
+    },
+    {
+      "id": 4,
+      "tick": 5,
+      "angle": 1031798784,
+      "expectedAck": 1,
+      "sha256": "45661b2178c09e9ca295ed716d74f694be16f7f4f5e8360061f676dd0e06c8bb"
+    },
+    {
+      "id": 5,
+      "tick": 6,
+      "angle": 1010827264,
+      "expectedAck": 1,
+      "sha256": "00727a04a4f1229135aaee6a2df6f61945fa5cc4a36ed31d54d4432752923aef"
+    },
+    {
+      "id": 6,
+      "tick": 7,
+      "angle": 989855744,
+      "expectedAck": 1,
+      "sha256": "82eae08b599765f8366cbe7163bc94c3298323f4da6afb4390b1b3e78db705a8"
+    },
+    {
+      "id": 7,
+      "tick": 8,
+      "angle": 989855744,
+      "expectedAck": 2,
+      "sha256": "7f377e2dbc50a3f5d41793700308e28bb9b0e20fac74fc4c9f89276884322b8e"
+    },
+    {
+      "id": 8,
+      "tick": 9,
+      "angle": 989855744,
+      "expectedAck": 2,
+      "sha256": "6a1df4f460c31ccf8678c3b89758765647dcad6a5775bf2523b5829c37785e24"
+    }
+  ]
+}

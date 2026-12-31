@@ -20,12 +20,17 @@ for (const [name,expr] of Object.entries(model.names)){
   assert(expr.length<8192,name)
   assert(!/INDIRECT|WEBSERVICE|HYPERLINK|RTD\(/i.test(expr))
 }
-for (const expected of [
-  '6ccb4f67bf91afec72b3e9087fdb7ae14e0da9044bafc8b1c11e747ab22f64d8',
-  '1cbb9048b2d731d3b3f072afe7c56b6cdfd011d6e4e53e38d167f99612cb1111'
-]){
+const checks=JSON.parse(fs.readFileSync(new URL('./boot.json',import.meta.url)))
+for(const [cycle,expected] of Object.entries(checks)){
   cpu.step(true)
-  assert.equal(sha(cpu.state),expected)
+  assert.equal(cpu.cycles,+cycle)
+  assert.equal(sha(cpu.state),expected.stateSha256)
+  assert.equal(f.lv_stamp(cpu.state),expected.cpuAdler32)
+  const changed={}
+  for(const [i,page] of cpu.banks.entries()){
+    if(page!==model.banks[i])changed[tag(i)]=sha(page)
+  }
+  assert.deepEqual(changed,expected.changedPages)
 }
 console.log('ok package inputs, cold reset and page handshakes')
 
@@ -106,10 +111,10 @@ assert(result.fills>0)
 assert.equal(result.ret,59996)
 console.log('ok 60,000 cycles against rv.mjs including the first disk interrupt')
 const system=await systemImage()
-const shell=run({dir:system,limit:2000000,size:256})
+const shell=run({dir:system,limit:2000000,size:256,workbook:process.argv[2]})
 assert.equal(shell.uart,'\nxv6 kernel is booting\n\ninit: starting sh\n$ ')
 assert.equal(shell.prompts.length,1)
 // Debug paths in a local Zig build can affect the number of disk blocks.
 if(shell.disk==='a9e1c69ed7bc9e8b566cfd98d5e581801b95496c11e687723798845b47025d6b')
-  assert.equal(shell.cycles,1765742)
+  assert.deepEqual([shell.cycles,shell.stamp],[1765742,'497A30DF'])
 console.log('ok system disk boot',shell.cycles,'cycles',shell.fills,'page fills')

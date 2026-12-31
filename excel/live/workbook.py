@@ -52,7 +52,7 @@ def controls(ws):
     ws.set_tab_color(ink)
     ws.set_zoom(90)
     block(ws, "B2:I3", "SheetOS    /    Live console", title)
-    kind = "CUSTOM DISK" if model["custom"] else "SYSTEM DISK"
+    kind = "PRIVATE DISK" if model["local"] else "CUSTOM DISK" if model["custom"] else "SYSTEM DISK"
     block(ws, "B4:I4", f"RV64    /    ONE HART          128 MiB RAM     +     64 MiB DISK          {kind}     •     EXCEL 365", strap)
     for span, text in [("B6:C6", "CLOCK"), ("D6:E6", "CYCLES / BATCH"),
                        ("F6:G6", "STOP AT CYCLE"), ("H6:I6", "STATUS")]:
@@ -73,7 +73,7 @@ def controls(ws):
     for span, text in [("B12:C12", "UART COMMAND"), ("D12:E12", "SEND ID"),
                        ("F12:G12", "ACK FRAME"), ("H12:I12", "KEY   /   ± CODE")]:
         block(ws, span, text, label)
-    block(ws, "B13:C14", "ls", edit_text)
+    block(ws, "B13:C14", "doom -warp 1 1 -nosound -step" if model["local"] else "ls", edit_text)
     for cell in ("D13:E14", "F13:G14", "H13:I14"):
         block(ws, cell, 0, edit)
     for cell, low, high in [("D7", 1, 4096), ("F7", 1, 4000000000), ("D13", 0, 9999999),
@@ -214,8 +214,12 @@ def guide(ws):
     for i, item in enumerate(("kernel", "disk")):
         block(ws, f"B{34+i}:C{34+i}", item.upper()+" SHA-256", label)
         block(ws, f"D{34+i}:I{34+i}", model[item], cell)
-    block(ws, "B37:I38", "The system disk includes xv6 and Unix utilities. To package another disk, use the "
-          "builder in excel/live. See that directory for the test procedure and the limits of this machine.", note)
+    if model["local"]:
+        block(ws, "B37:I38", "Private silent disk. At the first shell prompt, leave the launch command in B13, "
+              "set Send ID to 1 and the stop cycle to 52,000,000. Use F9 until Frame ready.", note)
+    else:
+        block(ws, "B37:I38", "The system disk includes xv6 and Unix utilities. To package another disk, use the "
+              "builder in excel/live. See that directory for the test procedure and the limits of this machine.", note)
     block(ws, "B40:C41", "ON", edit)
     ws.data_validation("B40", {"validate": "list", "source": ["ON", "OFF"]})
     block(ws, "D40:I41", "Page fill acceleration. ON lets one batch step cover 704 instructions "

@@ -1,10 +1,10 @@
 # SheetOS
 
-SheetOS is a single-hart RV64 port of MIT's xv6 Unix. [SheetOS Live](excel/SheetOS-Live.xlsx) implements its CPU, memory, disk and peripherals with Excel formulas. Running those formulas in a host test harness boots xv6 to the shell. **A complete run in Microsoft Excel is still unverified.**
+SheetOS is a single-hart RV64 port of MIT's xv6 Unix. [SheetOS Live](excel/SheetOS-Live.xlsx) implements the CPU, memory, disk and peripherals with Excel formulas. In a host evaluator the formulas booted xv6 and passed its Unix checks. With the private guest disk, the formulas ran DOOM and matched QEMU across eight frames with keyboard input. **A complete run in Microsoft Excel is still unverified.**
 
 ## Try the Excel workbooks
 
-- [SheetOS-Live.xlsx](excel/SheetOS-Live.xlsx) starts from reset with a writable disk and 21 Unix programs. Open it by itself in Microsoft 365 desktop. Follow the [first-run checks](excel/live/README.md#first-five-minutes-in-desktop-excel) before running a long calculation. The [builder](excel/live/README.md#package-an-existing-guest) also accepts your full guest disk.
+- [SheetOS-Live.xlsx](excel/SheetOS-Live.xlsx) starts from reset with a writable disk and 21 Unix programs. Open it by itself in Microsoft 365 desktop. Follow the [first-run checks](excel/live/README.md#first-five-minutes-in-desktop-excel) before running a long calculation. For the game, [build a private workbook](excel/live/README.md#package-an-existing-guest) with `node excel/live/build.mjs --private` after building the guest.
 - [SheetOS-Boot.xlsx](excel/SheetOS-Boot.xlsx) translates the compiled kernel into named Excel formulas. Open the file in desktop Microsoft 365 and press F9. Inspect PID 1 on **Memory**. Try changing the first banner byte in `Console!B19` or the superblock magic in `Disk!B19` and watch the resulting guest RAM.
 - [SheetOS-Probe.xlsx](excel/SheetOS-Probe.xlsx) measures a fixed RV32I loop and tests whether a circular counter survives a save and reopen. Open it separately because iteration settings can affect other workbooks.
 
@@ -27,7 +27,10 @@ The Excel and Google Sheets targets have different runtimes and test coverage.
 ### Excel formula tests
 
 - The live CPU fetched instructions from RAM and reached the full-disk prompt after 1,785,024 cycles. The comparison with the reference machine covered 6,960 batch boundaries. The smaller utilities disk reached its prompt after 1,765,742 cycles.
-- The independent saved-file test checked RESET, RUN, HOLD, UART output and delayed page commits. A host harness supplied the calculation order.
+- On the utilities disk, `ls` returned to the prompt at cycle 5,340,922. After `check` printed `check: PASS`, the shell was ready again at cycle 83,365,396.
+- On the full disk, the first two E1M1 frames were published at cycles 47,735,500 and 49,356,694. Their expanded RGBA hashes matched [QEMU](excel/measurements.json).
+- The [keyboard replay](excel/live/keyboard.json) pressed Right after frame 2 and released it after frame 6. The player turned for four ticks and then stopped. All eight image hashes, ticks, viewing angles and key acknowledgements matched the reference.
+- The independent saved-file test checked RESET, RUN, HOLD, UART output, delayed page commits and scanout. A host harness supplied the calculation order. [Check a copy saved by Excel](excel/live/README.md#audit-a-saved-copy) to compare the CPU, RAM, disk and framebuffer.
 - [Run instructions, verification commands and machine limits](excel/live/README.md)
 
 ### Google Sheets prototype

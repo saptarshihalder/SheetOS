@@ -8,6 +8,7 @@ import {hex} from '../core.mjs'
 import {csr,pos,cp,ram} from './layout.mjs'
 import {image,field,tag,sha} from './image.mjs'
 import {compile} from './eval.mjs'
+import {coldPackage} from './package.mjs'
 
 export class Machine {
   constructor(model,size=256){
@@ -85,8 +86,11 @@ function compare(cpu,m,touched){
   }
 }
 
-export function run({limit=2000000,size=256,diff=false,lines=[],dir='outputs/rv',frames=0,fast=true}={}){
-  const model=image(dir)
+export function run({limit=2000000,size=256,diff=false,lines=[],dir='outputs/rv',frames=1,fast=true,workbook,input=[]}={}){
+  assert(Number.isSafeInteger(size)&&size>0&&size<=4096,'batch size must be in 1..4096')
+  assert(Number.isSafeInteger(limit)&&limit>0&&limit<=4000000000,'cycle limit must be in 1..4000000000')
+  assert(Number.isSafeInteger(frames)&&frames>0,'positive frame count required')
+  const model=workbook?coldPackage(workbook,dir):image(dir)
   const cpu=new Machine(model,size)
   const ref=diff?new RV({disk:fs.readFileSync(dir+'/fs.img')}):null
   if(ref)ref.loadElf(fs.readFileSync(dir+'/kernel.elf'))
@@ -125,11 +129,15 @@ export function run({limit=2000000,size=256,diff=false,lines=[],dir='outputs/rv'
         if(ref)ref.input(line+'\n')
       }
       if(field(cpu.state,'frame')>cpu.args[4]){
+        const seq=field(cpu.state,'frame')
+        assert.equal(seq,result.frames.length+1)
         const frame={cycles:cpu.cycles,...cpu.frame()}
+        if(input.length)frame.ack=cpu.f.lv_load('',model.io+36,4)
         result.frames.push(frame)
         console.error(frame)
         if(result.frames.length>=frames)break
-        cpu.args[4]=field(cpu.state,'frame')
+        cpu.args[4]=seq
+        cpu.args[5]=input.find(e=>e.after===seq)?.key||0
       }
     }
   } catch(e){
@@ -142,6 +150,6 @@ export function run({limit=2000000,size=256,diff=false,lines=[],dir='outputs/rv'
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [limit,size,...lines]=process.argv.slice(2)
   const result=run({limit:+limit||2000000,size:+size||256,diff:!!process.env.DIFF,
-    lines,fast:!process.env.SCALAR,dir:process.env.GUEST,frames:+process.env.FRAMES})
+    lines,fast:!process.env.SCALAR,dir:process.env.GUEST,frames:Number(process.env.FRAMES??1)})
   console.log(JSON.stringify(result,null,2))
 }

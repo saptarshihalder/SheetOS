@@ -45,8 +45,8 @@ jobs:
           node excel/build.mjs
       - name: Boot the live formula CPU and check saved worksheet formulas
         run: |
-          node excel/live/test.mjs
           node excel/live/build.mjs
+          node excel/live/test.mjs outputs/excel/SheetOS-Live.xlsx
           python3 -m pip install formualizer==0.18.0
           python3 excel/live/recalculate.py
       - uses: actions/upload-artifact@v4

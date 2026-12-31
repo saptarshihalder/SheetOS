@@ -1,3 +1,4 @@
+import {keyTrace} from './tools/keys.mjs'
 import {elf} from './elf.mjs'
 import {plugin,profile} from './tools/profile.mjs'
 import {packetBytes,unpackFrame} from './frame.mjs'
@@ -236,6 +237,7 @@ async function test(vm){
 try{
   const vm=await boot()
   if(serve)await play(vm)
+  else if(process.argv[2]==='keys')await keyTrace(vm,line=>uartSocket.write(line),until,manifest.hashes,()=>uart)
   else if(count)await profile(vm,line=>uartSocket.write(line),until,manifest.hashes)
   else await test(vm)
 }finally{cleanup()}

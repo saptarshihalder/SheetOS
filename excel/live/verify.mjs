@@ -20,11 +20,30 @@ if(target==='unix'){
   result=run({diff:true,size:256,limit:2000000})
   assert.deepEqual(result.prompts,[measurements.reference.afterShell.steps])
   assert.equal(result.stamp,'58DE2FFB')
-}else if(target==='frames'||target==='scalar'){
-  const fast=target==='frames', frames=fast?2:1
-  result=run({limit:52000000,lines:[measurements.command],size:fast?96:128,frames,fast})
+}else if(target==='keys'){
+  const trace=JSON.parse(fs.readFileSync(new URL('./keyboard.json',import.meta.url)))
+  result=run({dir:'outputs/private/guest',workbook:'outputs/private/SheetOS-Live.xlsx',
+    limit:68000000,lines:[trace.command],size:96,frames:trace.frames.length+1,input:trace.input})
+  // Each trace line is printed after publication. Step to frame nine
+  // so the eighth line has reached the UART when we inspect it.
+  assert.equal(result.frames.length,trace.frames.length+1)
+  const levels=[...result.uart.matchAll(/^level 1 1 (\d+) -?\d+ -?\d+ (\d+) \d+\r?$/gm)]
+  assert.equal(levels.length,trace.frames.length)
+  for(const [i,expected] of trace.frames.entries()){
+    const frame=result.frames[i]
+    assert.equal(frame.ack,expected.expectedAck,'key acknowledgement at frame '+(i+1))
+    assert.equal(frame.sha256,expected.sha256,'pixels at frame '+(i+1))
+    assert.equal(+levels[i][1],expected.tick)
+    assert.equal(+levels[i][2],expected.angle)
+  }
+  assert.notEqual(result.frames[2].sha256,measurements.qemu.frames[2].rgbaSha256)
+}else if(target==='frames'||target==='scalar'||target==='private'){
+  const local=target==='private'
+  const fast=target!=='scalar', frames=fast?2:1
+  const source=local?{dir:'outputs/private/guest',workbook:'outputs/private/SheetOS-Live.xlsx'}:{}
+  result=run({...source,limit:52000000,lines:[measurements.command],size:fast?96:128,frames,fast})
   assert.equal(result.kernel,ref.kernelSha256)
-  assert.equal(result.disk,ref.diskSha256)
+  if(!local)assert.equal(result.disk,ref.diskSha256)
   assert.deepEqual(result.prompts,[measurements.reference.afterShell.steps])
   assert.equal(result.frames.length,frames)
   assert.equal(result.frames[0].cycles,ref.steps)
@@ -34,7 +53,7 @@ if(target==='unix'){
     assert.equal(frame.sha256,measurements.qemu.frames[i].rgbaSha256)
   }
 }else{
-  throw Error('Use node excel/live/verify.mjs shell | unix | scalar | frames')
+  throw Error('Use node excel/live/verify.mjs shell | unix | scalar | frames | private | keys')
 }
 fs.mkdirSync('outputs/live',{recursive:true})
 fs.writeFileSync('outputs/live/'+target+'.json',JSON.stringify(result,null,2)+'\n')
